@@ -22,12 +22,37 @@ roundtrip t = case (A.eitherDecode (BSL.fromStrict (TE.encodeUtf8 t)) :: Either 
   Left err -> BSLC.pack ("ERR parse: " ++ err)
   Right v  -> BSL.append "OK " (A.encode v)
 
+-- Must stay in lockstep with jt_cmd_f64 in src/json_test_main.exsc.
 f64Table :: [Double]
 f64Table =
-  [ 0.0, -0.0, 1.0, -1.0, 132.5, 0.65, -0.5, 0.1
+  [ -- Zeros and basic values
+    0.0, -0.0, 1.0, -1.0, 132.5, 0.65, -0.5, 0.1
   , 0.01, 0.001, 0.0001, 1.0e-5, 1.0e-6, 1.0e-7, 1.5e-7
   , 1000.0, 1000000.0, 9999999.0, 10000000.0, 12345678.5
   , 0.0999999, 1.23456789, 1.0e20
+  , -- 14-floats-unrounded golden values
+    440.0, 440.5, -0.1, -440.5, -1.0e-7, 123456789.125
+  , 0.12345678901234568, 16777217.0, 1.0e21, 0.30000000000000004
+  , 3.141592653589793, 2.5e-8, -0.25
+  , -- 17-digit & ULP boundary values
+    1.0 / 3.0, 1.0000000000000002, 0.9999999999999999, 0.49999999999999994
+  , 0.09999999999999999, 0.10000000000000002, 9.999999999999998, 10.000000000000002
+  , 9007199254740991.0, 9007199254740992.0, 9007199254740994.0
+  , 2.220446049250313e-16, 1.1102230246251565e-16
+  , -- Float32-widened values (like shm params / gain snapshots)
+    realToFrac (0.65 :: Float), realToFrac (0.1 :: Float)
+  , realToFrac (0.3 :: Float), realToFrac (3.1415927 :: Float)
+  , -- Powers of 2 (asymmetric margins)
+    0.5, 0.25, 0.125, 0.0625, 0.03125
+  , -- Large magnitudes, 1e23 exact-midpoint quirk, maxDouble
+    1.0e22, 1.0e23, 1.0e24, 1.0e100, 1.0e308
+  , 1.7976931348623157e308, -1.7976931348623157e308, 1.7976931348623155e308
+  , -- Subnormals and minNormal
+    5.0e-324, -5.0e-324, 1.0e-323, 1.5e-323
+  , 2.225073858507201e-308, 2.2250738585072014e-308, 2.225073858507202e-308
+  , 1.0e-308, 7.006492321624085e-46
+  , -- Non-finite IEEE-754 values (aeson ToJSON Double: null, "+inf", "-inf")
+    0.0 / 0.0, 1.0 / 0.0, (-1.0) / 0.0
   ]
 
 cases :: [T.Text]
@@ -42,6 +67,10 @@ cases =
   , "1e3", "1.5e2", "1.50e2", "1e6", "1e7", "10000000", "10000000.0", "10000000.5"
   , "12345678.5", "1.23456789", "1e20", "1e21", "12345678901234567890"
   , "1e1024", "1e1025"
+  , -- 14-floats-unrounded & extreme decimal round-trip cases
+    "440", "440.0", "440.5", "123456789.125", "-0.1", "-440.5", "-1e-7"
+  , "0.1234567890123456789", "16777217", "0.30000000000000004"
+  , "3.141592653589793", "2.5e-8", "5e-324", "1.7976931348623157e308"
   , -- Strings, escapes, Unicode, surrogate pairs
     "\"\"", "\"hello\"", "\"a\\\"b\\\\c\\/d\""
   , "\"\\b\\f\\n\\r\\t\""

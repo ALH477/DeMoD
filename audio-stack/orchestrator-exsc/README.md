@@ -52,10 +52,17 @@ must reproduce:
   marketplace shm publisher and BT-MIDI.
 - Once parity is proven, the last PR makes the Exsecutor orchestrator the
   default, with the Haskell one kept as a fallback for a release.
-- The wire format stays byte-exact, including aeson's parse-error text.
-  Behavioural bugs found in the Haskell version are recorded as-is in the
-  goldens, but will be fixed deliberately in the Exsecutor version and tracked
-  as documented divergences (see "Known Haskell quirks" below).
+- **Parity rule:** small logic or formatting differences from Haskell are
+  acceptable when they are not quality issues. The differential tests (PR 7)
+  compare control replies as parsed JSON values rather than raw bytes (so
+  harmless formatting differences like `440` vs `440.0` or key order are
+  allowed), while values, fields, error codes/messages, states, shm payloads
+  and child argv must match and doubles must round-trip exactly. The JSON codec
+  still aims for byte-identical `aeson` output where practical, including
+  `aeson`'s parse-error text. Behavioural bugs found in the Haskell version
+  are recorded as-is in the goldens, but will be fixed deliberately in the
+  Exsecutor version and tracked as documented divergences (see "Known Haskell
+  quirks" below).
 - The control socket keeps Haskell's behaviour: off unless
   `--control-socket PATH` is given. `--core` is always passed explicitly to
   `demod-rt`, from `--rt-core` (default 4). CLI flags the Haskell code
@@ -321,6 +328,11 @@ python3 tests/run-json-tests.py --bin 'qemu-riscv64 build/json-test-riscv64' --r
     `d.ddd...e<k-1>` (`.0` if single digit, e.g. `1.0e-7`, `1.23456785e7`);
     for `0 <= k <= 7`, emit fixed-point (`0.65`, `-0.5`, `132.5`).
   - `-0` normalizes to `0`, `-0.0` normalizes to `0.0`.
+  - `json_new_f64` implements an exact shortest round-trip IEEE-754 `f64`
+    formatter (pure-Exsecutor Steele & White Dragon4 using 42-limb base-`2^30`
+    fixed bignums, matching `GHC.Float.floatToDigits 10` /
+    `Data.Scientific.fromFloatDigits`), plus `NaN` → `null`, `+Inf` →
+    `"+inf"`, `-Inf` → `"-inf"`, and `±0.0` → `0`.
 - **Parse errors:** `json_parse` emits `aeson` 2.2.3.0's `Data.Aeson.Decoding`
   messages (prefixed with `"parse: "` by the control layer), matching every
   golden parse error byte for byte (`Unexpected end-of-input, expecting JSON value`,
@@ -331,11 +343,6 @@ python3 tests/run-json-tests.py --bin 'qemu-riscv64 build/json-test-riscv64' --r
 
 ### Known aeson-compatibility gaps
 
-- **`json_new_f64` precision:** converting a runtime `f64` to `Scientific`
-  uses exact integer handling up to `2^53` and 15-significant-digit decimal
-  scaling for non-integers rather than a full 17-digit Ryu/Dragonbox
-  shortest-round-trip formatter. Parsed JSON numbers are unaffected (stored as
-  exact decimal digits).
 - **Fixed bounds:** nesting depth is capped at `JSON_MAX_DEPTH = 64`
   (`Maximum nesting depth exceeded`) and arena capacities are fixed (16 KiB
   input, 32 KiB string/output buffers, 2048 nodes/elements/members), whereas

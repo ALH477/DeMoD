@@ -510,82 +510,469 @@ functio json_new_i64(a: &mutabilis JsonArena, n: i64) -> u32 {
     redde idx;
 }
 
-// Construct a JSON_NUMBER from an IEEE-754 f64, matching aeson's ToJSON Double
-// (integral doubles emit without ".0"; non-integers use 15-significant-digit
-// decimal scaling with trailing-zero stripping into Scientific).
+// ============================================================================
+// Exact shortest round-trip IEEE-754 f64 formatter (Dragon4 / GHC floatToDigits)
+// ============================================================================
+// Matches Data.Aeson.ToJSON Double (aeson 2.2.3.0 / scientific 0.3.8.1):
+//   NaN  -> null
+//   +Inf -> "+inf"
+//   -Inf -> "-inf"
+//   +-0  -> 0
+//   finite non-zero -> Numeric.floatToDigits 10 (Steele & White Dragon4 with
+//   strict open interval (m-, m+)), yielding exact (sign, digits, exp10).
+//
+// Uses 5 fixed-capacity unsigned bignum slots in base 2^30 (42 limbs = 1260 bits,
+// enough for all IEEE-754 binary64 values including 5e-324 and 1.7976931348623157e308).
+
+structura JsonD4 {
+    limbs: acies<u32, 210>
+    len: acies<mensura, 5>
+}
+
+functio d4_set_u64(d: &mutabilis JsonD4, slot: mensura, v: u64) -> mensura {
+    firma base: mensura = slot * 42;
+    si v eq 0 {
+        (*d).len[slot] = 0;
+        redde 0;
+    }
+    mutabilis n: mensura = 0;
+    mutabilis cur: u64 = v;
+    dum cur gt 0 terminus 4 {
+        (*d).limbs[base + n] = (cur residuum 1073741824) sicut u32;
+        cur = cur / 1073741824;
+        n = n + 1;
+    }
+    (*d).len[slot] = n;
+    redde 0;
+}
+
+functio d4_copy(d: &mutabilis JsonD4, dst: mensura, src: mensura) -> mensura {
+    firma n: mensura = (*d).len[src];
+    firma db: mensura = dst * 42;
+    firma sb: mensura = src * 42;
+    per i in 0..n {
+        (*d).limbs[db + i] = (*d).limbs[sb + i];
+    }
+    (*d).len[dst] = n;
+    redde 0;
+}
+
+functio d4_mul_u64(d: &mutabilis JsonD4, slot: mensura, k: u64) -> mensura {
+    mutabilis n: mensura = (*d).len[slot];
+    si n eq 0 { redde 0; }
+    firma base: mensura = slot * 42;
+    mutabilis carry: u64 = 0;
+    per i in 0..n {
+        firma prod: u64 = ((*d).limbs[base + i] sicut u64) * k + carry;
+        (*d).limbs[base + i] = (prod residuum 1073741824) sicut u32;
+        carry = prod / 1073741824;
+    }
+    dum carry gt 0 terminus 4 {
+        si n lt 42 {
+            (*d).limbs[base + n] = (carry residuum 1073741824) sicut u32;
+            n = n + 1;
+        }
+        carry = carry / 1073741824;
+    }
+    (*d).len[slot] = n;
+    redde 0;
+}
+
+functio d4_shl(d: &mutabilis JsonD4, slot: mensura, bits: mensura) -> mensura {
+    si (*d).len[slot] eq 0 vel bits eq 0 { redde 0; }
+    firma wshift: mensura = bits / 30;
+    firma bshift: mensura = bits residuum 30;
+    si bshift gt 0 {
+        mutabilis mul: u64 = 1;
+        per i in 0..bshift {
+            mul = mul * 2;
+        }
+        firma _m = d4_mul_u64(d, slot, mul);
+    }
+    si wshift gt 0 {
+        firma n: mensura = (*d).len[slot];
+        firma base: mensura = slot * 42;
+        mutabilis i: mensura = n;
+        dum i gt 0 terminus 42 {
+            i = i - 1;
+            si i + wshift lt 42 {
+                (*d).limbs[base + i + wshift] = (*d).limbs[base + i];
+            }
+        }
+        per z in 0..wshift {
+            si z lt 42 {
+                (*d).limbs[base + z] = 0;
+            }
+        }
+        mutabilis nn: mensura = n + wshift;
+        si nn gt 42 { nn = 42; }
+        (*d).len[slot] = nn;
+    }
+    redde 0;
+}
+
+functio d4_mul_pow10(d: &mutabilis JsonD4, slot: mensura, p: mensura) -> mensura {
+    si p eq 0 { redde 0; }
+    mutabilis rem: mensura = p;
+    // 5^13 = 1220703125; 2^30 * 5^13 < 2^61, safe in u64.
+    dum rem ge 13 terminus 32 {
+        firma _m = d4_mul_u64(d, slot, 1220703125);
+        rem = rem - 13;
+    }
+    dum rem gt 0 terminus 13 {
+        firma _m = d4_mul_u64(d, slot, 5);
+        rem = rem - 1;
+    }
+    redde d4_shl(d, slot, p);
+}
+
+functio d4_add(d: &mutabilis JsonD4, dst: mensura, a: mensura, b: mensura) -> mensura {
+    firma na: mensura = (*d).len[a];
+    firma nb: mensura = (*d).len[b];
+    mutabilis nm: mensura = na;
+    si nb gt nm { nm = nb; }
+    firma ba: mensura = a * 42;
+    firma bb: mensura = b * 42;
+    firma bd: mensura = dst * 42;
+    mutabilis carry: u64 = 0;
+    per i in 0..nm {
+        mutabilis va: u64 = 0;
+        si i lt na { va = (*d).limbs[ba + i] sicut u64; }
+        mutabilis vb: u64 = 0;
+        si i lt nb { vb = (*d).limbs[bb + i] sicut u64; }
+        firma sum: u64 = va + vb + carry;
+        si sum ge 1073741824 {
+            (*d).limbs[bd + i] = (sum - 1073741824) sicut u32;
+            carry = 1;
+        } aliter {
+            (*d).limbs[bd + i] = sum sicut u32;
+            carry = 0;
+        }
+    }
+    si carry ne 0 et nm lt 42 {
+        (*d).limbs[bd + nm] = 1;
+        nm = nm + 1;
+    }
+    (*d).len[dst] = nm;
+    redde 0;
+}
+
+// Compare slot a vs slot b: 0 if a < b, 1 if a == b, 2 if a > b.
+functio d4_cmp(d: &mutabilis JsonD4, a: mensura, b: mensura) -> u8 {
+    firma na: mensura = (*d).len[a];
+    firma nb: mensura = (*d).len[b];
+    si na lt nb { redde 0; }
+    si na gt nb { redde 2; }
+    firma ba: mensura = a * 42;
+    firma bb: mensura = b * 42;
+    mutabilis i: mensura = na;
+    dum i gt 0 terminus 42 {
+        i = i - 1;
+        firma va: u32 = (*d).limbs[ba + i];
+        firma vb: u32 = (*d).limbs[bb + i];
+        si va lt vb { redde 0; }
+        si va gt vb { redde 2; }
+    }
+    redde 1;
+}
+
+// Compute a = a - b in place (requires a >= b).
+functio d4_sub_inplace(d: &mutabilis JsonD4, a: mensura, b: mensura) -> mensura {
+    firma na: mensura = (*d).len[a];
+    firma nb: mensura = (*d).len[b];
+    firma ba: mensura = a * 42;
+    firma bb: mensura = b * 42;
+    mutabilis borrow: u64 = 0;
+    per i in 0..na {
+        firma va: u64 = (*d).limbs[ba + i] sicut u64;
+        mutabilis vb: u64 = borrow;
+        si i lt nb { vb = vb + ((*d).limbs[bb + i] sicut u64); }
+        si va ge vb {
+            (*d).limbs[ba + i] = (va - vb) sicut u32;
+            borrow = 0;
+        } aliter {
+            (*d).limbs[ba + i] = (va + 1073741824 - vb) sicut u32;
+            borrow = 1;
+        }
+    }
+    mutabilis nn: mensura = na;
+    dum nn gt 0 terminus 42 {
+        si (*d).limbs[ba + nn - 1] ne 0 { rumpe; }
+        nn = nn - 1;
+    }
+    (*d).len[a] = nn;
+    redde 0;
+}
+
+// Divide r by s where 0 <= r < 10*s; leaves remainder in r and returns quotient digit 0..9.
+functio d4_divmod_digit(d: &mutabilis JsonD4, r_slot: mensura, s_slot: mensura) -> u8 {
+    mutabilis q: u8 = 0;
+    dum d4_cmp(d, r_slot, s_slot) ge 1 terminus 10 {
+        firma _s = d4_sub_inplace(d, r_slot, s_slot);
+        q = q + 1;
+    }
+    redde q;
+}
+
+functio json_new_inf_str(a: &mutabilis JsonArena, sign_byte: u8) -> u32 {
+    firma idx: u32 = json_alloc_node(a, JSON_STRING);
+    si idx eq JSON_NONE { redde JSON_NONE; }
+    firma start: mensura = (*a).str_len;
+    si json_str_push(a, sign_byte) eq 0 { redde JSON_NONE; }
+    si json_str_push(a, 105) eq 0 { redde JSON_NONE; }
+    si json_str_push(a, 110) eq 0 { redde JSON_NONE; }
+    si json_str_push(a, 102) eq 0 { redde JSON_NONE; }
+    firma ni: mensura = idx sicut mensura;
+    (*a).node_a[ni] = start sicut u32;
+    (*a).node_b[ni] = 4;
+    redde idx;
+}
+
+// Construct a JSON value from an IEEE-754 f64, matching aeson 2.2.3.0 ToJSON Double.
 functio json_new_f64(a: &mutabilis JsonArena, x: f64) -> u32 {
+    // Non-finite check: Exsecutor float comparisons are ordered (false on NaN).
+    // For finite x, x - x == 0.0 (diff eq 0.0 is true); for NaN/+-Inf it is false.
+    firma diff: f64 = x - x;
+    si diff eq 0.0 {
+        // finite
+    } aliter {
+        si x eq x {
+            si x gt 0.0 {
+                redde json_new_inf_str(a, 43); // "+inf"
+            }
+            redde json_new_inf_str(a, 45); // "-inf"
+        }
+        redde json_new_null(a);
+    }
     si x eq 0.0 {
         redde json_new_i64(a, 0);
     }
+
     mutabilis sign: u8 = 0;
     mutabilis v: f64 = x;
     si v lt 0.0 {
         sign = 1;
         v = 0.0 - v;
     }
-    // Exact integer check up to 2^53 (9007199254740992.0).
-    firma max_exact_i64: i64 = 9007199254740992;
-    firma max_exact_f64: f64 = max_exact_i64 sicut f64;
-    si v le max_exact_f64 {
-        firma iv: i64 = v sicut i64;
-        si (iv sicut f64) eq v {
-            si sign ne 0 {
-                redde json_new_i64(a, 0 - iv);
-            }
-            redde json_new_i64(a, iv);
+
+    // Exact IEEE-754 (m, e) decomposition using exact powers of 2 (no rounding).
+    firma p1: f64 = 2.0;
+    firma p2: f64 = p1 * p1;
+    firma p4: f64 = p2 * p2;
+    firma p8: f64 = p4 * p4;
+    firma p16: f64 = p8 * p8;
+    firma p32: f64 = p16 * p16;
+    firma p64: f64 = p32 * p32;
+    firma p128: f64 = p64 * p64;
+    firma p256: f64 = p128 * p128;
+    firma p512: f64 = p256 * p256;
+
+    firma n1: f64 = 0.5;
+    firma n2: f64 = n1 * n1;
+    firma n4: f64 = n2 * n2;
+    firma n8: f64 = n4 * n4;
+    firma n16: f64 = n8 * n8;
+    firma n32: f64 = n16 * n16;
+    firma n64: f64 = n32 * n32;
+    firma n128: f64 = n64 * n64;
+    firma n256: f64 = n128 * n128;
+    firma n512: f64 = n256 * n256;
+
+    // 2^-1022 (minNormal), constructed without intermediate subnormals.
+    firma min_norm: f64 = n512 * n256 * n128 * n64 * n32 * n16 * n8 * n4 * n2;
+
+    mutabilis exp2: i64 = 0;
+    si v lt min_norm {
+        // Lift subnormal into normal range by 2^54 (exact).
+        v = v * p32 * p16 * p4 * p2;
+        exp2 = exp2 - 54;
+    }
+
+    si v ge p512 { v = v * n512; exp2 = exp2 + 512; }
+    si v ge p256 { v = v * n256; exp2 = exp2 + 256; }
+    si v ge p128 { v = v * n128; exp2 = exp2 + 128; }
+    si v ge p64  { v = v * n64;  exp2 = exp2 + 64;  }
+    si v ge p32  { v = v * n32;  exp2 = exp2 + 32;  }
+    si v ge p16  { v = v * n16;  exp2 = exp2 + 16;  }
+    si v ge p8   { v = v * n8;   exp2 = exp2 + 8;   }
+    si v ge p4   { v = v * n4;   exp2 = exp2 + 4;   }
+    si v ge p2   { v = v * n2;   exp2 = exp2 + 2;   }
+    si v ge 2.0  { v = v * n1;   exp2 = exp2 + 1;   }
+
+    si v lt n512 { v = v * p512; exp2 = exp2 - 512; }
+    si v lt n256 { v = v * p256; exp2 = exp2 - 256; }
+    si v lt n128 { v = v * p128; exp2 = exp2 - 128; }
+    si v lt n64  { v = v * p64;  exp2 = exp2 - 64;  }
+    si v lt n32  { v = v * p32;  exp2 = exp2 - 32;  }
+    si v lt n16  { v = v * p16;  exp2 = exp2 - 16;  }
+    si v lt n8   { v = v * p8;   exp2 = exp2 - 8;   }
+    si v lt n4   { v = v * p4;   exp2 = exp2 - 4;   }
+    si v lt n2   { v = v * p2;   exp2 = exp2 - 2;   }
+    si v lt n1   { v = v * 2.0;  exp2 = exp2 - 1;   }
+    si v lt 1.0  { v = v * 2.0;  exp2 = exp2 - 1;   }
+
+    // Now v is exact in [1.0, 2.0); multiply by 2^52 = p32 * p16 * p4.
+    firma scaled: f64 = v * p32 * p16 * p4;
+    mutabilis m: u64 = (scaled sicut i64) sicut u64;
+    mutabilis e: i64 = exp2 - 52;
+
+    si e lt -1074 {
+        mutabilis rsh: i64 = -1074 - e;
+        dum rsh gt 0 terminus 54 {
+            m = m / 2;
+            rsh = rsh - 1;
+        }
+        e = -1074;
+    }
+
+    // Asymmetric margins iff m == 2^52 and e > -1074 (normal power of 2 > minNormal).
+    firma p2_52_i64: i64 = 4503599627370496;
+    firma p2_52_u64: u64 = p2_52_i64 sicut u64;
+    mutabilis unequal: u8 = 0;
+    si m eq p2_52_u64 et e gt -1074 {
+        unequal = 1;
+    }
+
+    // Initialize Dragon4 bignums: slot 0=r, 1=s, 2=m+, 3=m-, 4=tmp.
+    mutabilis d4: JsonD4 = JsonD4 {
+        limbs: [0; 210],
+        len: [0; 5]
+    };
+
+    si unequal ne 0 {
+        si e ge 0 {
+            firma eu: mensura = e sicut mensura;
+            firma _0 = d4_set_u64(d4, 0, m) + d4_shl(d4, 0, eu + 2);
+            firma _1 = d4_set_u64(d4, 1, 4);
+            firma _2 = d4_set_u64(d4, 2, 1) + d4_shl(d4, 2, eu + 1);
+            firma _3 = d4_set_u64(d4, 3, 1) + d4_shl(d4, 3, eu);
+        } aliter {
+            firma ne_u: mensura = (0 - e) sicut mensura;
+            firma _0 = d4_set_u64(d4, 0, m) + d4_shl(d4, 0, 2);
+            firma _1 = d4_set_u64(d4, 1, 1) + d4_shl(d4, 1, 2 + ne_u);
+            firma _2 = d4_set_u64(d4, 2, 2);
+            firma _3 = d4_set_u64(d4, 3, 1);
+        }
+    } aliter {
+        si e ge 0 {
+            firma eu: mensura = e sicut mensura;
+            firma _0 = d4_set_u64(d4, 0, m) + d4_shl(d4, 0, eu + 1);
+            firma _1 = d4_set_u64(d4, 1, 2);
+            firma _2 = d4_set_u64(d4, 2, 1) + d4_shl(d4, 2, eu);
+            firma _3 = d4_copy(d4, 3, 2);
+        } aliter {
+            firma ne_u: mensura = (0 - e) sicut mensura;
+            firma _0 = d4_set_u64(d4, 0, m) + d4_shl(d4, 0, 1);
+            firma _1 = d4_set_u64(d4, 1, 1) + d4_shl(d4, 1, 1 + ne_u);
+            firma _2 = d4_set_u64(d4, 2, 1);
+            firma _3 = d4_set_u64(d4, 3, 1);
         }
     }
-    // Scale v into [1e14, 1e15) using binary-stepped powers of 10.
-    mutabilis exp10: i64 = 0;
-    dum v ge 1.0e30 terminus 20 { v = v * 1.0e-16; exp10 = exp10 + 16; }
-    dum v ge 1.0e22 terminus 10 { v = v * 1.0e-8;  exp10 = exp10 + 8;  }
-    dum v ge 1.0e18 terminus 10 { v = v * 1.0e-4;  exp10 = exp10 + 4;  }
-    dum v ge 1.0e16 terminus 10 { v = v * 1.0e-2;  exp10 = exp10 + 2;  }
-    dum v ge 1.0e15 terminus 10 { v = v * 1.0e-1;  exp10 = exp10 + 1;  }
 
-    dum v lt 1.0e-2  terminus 25 { v = v * 1.0e16; exp10 = exp10 - 16; }
-    dum v lt 1.0e6   terminus 10 { v = v * 1.0e8;  exp10 = exp10 - 8;  }
-    dum v lt 1.0e10  terminus 10 { v = v * 1.0e4;  exp10 = exp10 - 4;  }
-    dum v lt 1.0e12  terminus 10 { v = v * 1.0e2;  exp10 = exp10 - 2;  }
-    dum v lt 1.0e14  terminus 10 { v = v * 10.0;   exp10 = exp10 - 1;  }
+    // Estimate k = floor((e + bit_len(m)) * log10(2)).
+    mutabilis bl: i64 = 0;
+    mutabilis mt: u64 = m;
+    dum mt gt 1 terminus 54 {
+        mt = mt / 2;
+        bl = bl + 1;
+    }
+    firma prod: i64 = (e + bl) * 78913;
+    mutabilis k: i64 = 0;
+    si prod lt 0 {
+        k = (prod - 262143) / 262144;
+    } aliter {
+        k = prod / 262144;
+    }
 
-    mutabilis coeff: i64 = (v + 0.5) sicut i64;
-    si coeff ge 1000000000000000 {
-        coeff = coeff / 10;
-        exp10 = exp10 + 1;
+    si k ge 0 {
+        firma _s = d4_mul_pow10(d4, 1, k sicut mensura);
+    } aliter {
+        firma kp: mensura = (0 - k) sicut mensura;
+        firma _r = d4_mul_pow10(d4, 0, kp);
+        firma _p = d4_mul_pow10(d4, 2, kp);
+        firma _m = d4_mul_pow10(d4, 3, kp);
     }
-    dum coeff gt 0 terminus 20 {
-        si (coeff residuum 10) ne 0 { rumpe; }
-        coeff = coeff / 10;
-        exp10 = exp10 + 1;
+
+    // Fixup: ensure r + m+ <= s and (r + m+) * 10 > s (strict, matching GHC floatToDigits).
+    mutabilis fix_done: u8 = 0;
+    dum fix_done eq 0 terminus 8 {
+        firma _a = d4_add(d4, 4, 0, 2);
+        si d4_cmp(d4, 4, 1) eq 2 {
+            firma _s = d4_mul_u64(d4, 1, 10);
+            k = k + 1;
+        } aliter {
+            fix_done = 1;
+        }
     }
+    fix_done = 0;
+    dum fix_done eq 0 terminus 8 {
+        firma _a = d4_add(d4, 4, 0, 2) + d4_mul_u64(d4, 4, 10);
+        si d4_cmp(d4, 4, 1) le 1 {
+            firma _r = d4_mul_u64(d4, 0, 10);
+            firma _p = d4_mul_u64(d4, 2, 10);
+            firma _m = d4_mul_u64(d4, 3, 10);
+            k = k - 1;
+        } aliter {
+            fix_done = 1;
+        }
+    }
+
+    // Generate shortest round-trip decimal digits.
+    mutabilis digits: acies<u8, 24> = [0; 24];
+    mutabilis dlen: mensura = 0;
+    mutabilis gen_done: u8 = 0;
+    dum gen_done eq 0 terminus 24 {
+        firma _r = d4_mul_u64(d4, 0, 10);
+        firma dig: u8 = d4_divmod_digit(d4, 0, 1);
+        firma _p = d4_mul_u64(d4, 2, 10);
+        firma _m = d4_mul_u64(d4, 3, 10);
+
+        firma low: u8 = d4_cmp(d4, 0, 3); // 0 iff r < m-
+        firma _a = d4_add(d4, 4, 0, 2);
+        firma high: u8 = d4_cmp(d4, 4, 1); // 2 iff r + m+ > s
+
+        si low ne 0 et high ne 2 {
+            digits[dlen] = dig + 48;
+            dlen = dlen + 1;
+        } aliter {
+            si low eq 0 et high ne 2 {
+                digits[dlen] = dig + 48;
+                dlen = dlen + 1;
+            } aliter {
+                si low ne 0 et high eq 2 {
+                    digits[dlen] = dig + 49;
+                    dlen = dlen + 1;
+                } aliter {
+                    // Both low and high: tie-break by comparing 2*r vs s.
+                    firma _c = d4_copy(d4, 4, 0) + d4_mul_u64(d4, 4, 2);
+                    si d4_cmp(d4, 4, 1) eq 0 {
+                        digits[dlen] = dig + 48;
+                    } aliter {
+                        digits[dlen] = dig + 49;
+                    }
+                    dlen = dlen + 1;
+                }
+            }
+            gen_done = 1;
+        }
+    }
+
+    dum dlen gt 1 terminus 24 {
+        si digits[dlen - 1] ne 48 { rumpe; }
+        dlen = dlen - 1;
+    }
+
+    firma exp10: i64 = k - (dlen sicut i64);
 
     firma idx: u32 = json_alloc_node(a, JSON_NUMBER);
     si idx eq JSON_NONE { redde JSON_NONE; }
     firma start: mensura = (*a).str_len;
-    mutabilis tmp: acies<u8, 24> = [0; 24];
-    mutabilis len: mensura = 0;
-    mutabilis mag: u64 = coeff sicut u64;
-    si mag eq 0 {
-        tmp[0] = 48;
-        len = 1;
-        sign = 0;
-        exp10 = 0;
-    } aliter {
-        dum mag gt 0 terminus 24 {
-            tmp[len] = ((mag residuum 10) + 48) sicut u8;
-            mag = mag / 10;
-            len = len + 1;
-        }
-    }
-    mutabilis i: mensura = len;
-    dum i gt 0 terminus 24 {
-        i = i - 1;
-        si json_str_push(a, tmp[i]) eq 0 { redde JSON_NONE; }
+    per i in 0..dlen {
+        si json_str_push(a, digits[i]) eq 0 { redde JSON_NONE; }
     }
     firma ni: mensura = idx sicut mensura;
     (*a).node_a[ni] = start sicut u32;
-    (*a).node_b[ni] = len sicut u32;
+    (*a).node_b[ni] = dlen sicut u32;
     (*a).node_sign[ni] = sign;
     (*a).node_exp[ni] = exp10;
     redde idx;

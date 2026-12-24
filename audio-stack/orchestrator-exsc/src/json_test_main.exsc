@@ -33,32 +33,123 @@ functio jt_emit_err(s: Scriptor, a: &mutabilis JsonArena) -> mensura {
     redde w;
 }
 
+// Construct an exact IEEE-754 f64 from (sign, mant53, exp2) via exact powers of 2.
+// Avoids EXS-E0308 on >15-digit float literals and guarantees bit-exact test inputs.
+functio jt_f64_me(sign: u8, m: i64, e: i64) -> f64 {
+    mutabilis v: f64 = m sicut f64;
+    mutabilis rem: i64 = e;
+    firma p2: f64 = 4.0;
+    firma p4: f64 = p2 * p2;
+    firma p8: f64 = p4 * p4;
+    firma p16: f64 = p8 * p8;
+    firma p32: f64 = p16 * p16;
+    firma p64: f64 = p32 * p32;
+    dum rem ge 64 terminus 20 { v = v * p64; rem = rem - 64; }
+    dum rem ge 8  terminus 10 { v = v * 256.0; rem = rem - 8; }
+    dum rem gt 0  terminus 10 { v = v * 2.0;   rem = rem - 1; }
+    firma n1: f64 = 0.5;
+    firma n2: f64 = n1 * n1;
+    firma n4: f64 = n2 * n2;
+    firma n8: f64 = n4 * n4;
+    firma n16: f64 = n8 * n8;
+    firma n32: f64 = n16 * n16;
+    firma n64: f64 = n32 * n32;
+    dum rem le -64 terminus 20 { v = v * n64; rem = rem + 64; }
+    dum rem le -8  terminus 10 { v = v * n8;  rem = rem + 8;  }
+    dum rem lt 0   terminus 10 { v = v * n1;  rem = rem + 1;  }
+    si sign ne 0 { v = 0.0 - v; }
+    redde v;
+}
+
+functio jt_push_me(a: &mutabilis JsonArena, arr: u32, sign: u8, m: i64, e: i64) -> u8 {
+    redde json_array_push(a, arr, json_new_f64(a, jt_f64_me(sign, m, e)));
+}
+
 functio jt_cmd_f64(s: Scriptor, a: &mutabilis JsonArena) -> mensura {
     firma _r = json_reset(a);
     firma arr: u32 = json_new_array(a);
-    firma _00 = json_array_push(a, arr, json_new_f64(a, 0.0));
-    firma _01 = json_array_push(a, arr, json_new_f64(a, -0.0));
-    firma _02 = json_array_push(a, arr, json_new_f64(a, 1.0));
-    firma _03 = json_array_push(a, arr, json_new_f64(a, -1.0));
-    firma _04 = json_array_push(a, arr, json_new_f64(a, 132.5));
-    firma _05 = json_array_push(a, arr, json_new_f64(a, 0.65));
-    firma _06 = json_array_push(a, arr, json_new_f64(a, -0.5));
-    firma _07 = json_array_push(a, arr, json_new_f64(a, 0.1));
-    firma _08 = json_array_push(a, arr, json_new_f64(a, 0.01));
-    firma _09 = json_array_push(a, arr, json_new_f64(a, 0.001));
-    firma _10 = json_array_push(a, arr, json_new_f64(a, 0.0001));
-    firma _11 = json_array_push(a, arr, json_new_f64(a, 1.0e-5));
-    firma _12 = json_array_push(a, arr, json_new_f64(a, 1.0e-6));
-    firma _13 = json_array_push(a, arr, json_new_f64(a, 1.0e-7));
-    firma _14 = json_array_push(a, arr, json_new_f64(a, 1.5e-7));
-    firma _15 = json_array_push(a, arr, json_new_f64(a, 1000.0));
-    firma _16 = json_array_push(a, arr, json_new_f64(a, 1000000.0));
-    firma _17 = json_array_push(a, arr, json_new_f64(a, 9999999.0));
-    firma _18 = json_array_push(a, arr, json_new_f64(a, 10000000.0));
-    firma _19 = json_array_push(a, arr, json_new_f64(a, 12345678.5));
-    firma _20 = json_array_push(a, arr, json_new_f64(a, 0.0999999));
-    firma _21 = json_array_push(a, arr, json_new_f64(a, 1.23456789));
-    firma _22 = json_array_push(a, arr, json_new_f64(a, 1.0e20));
+    firma m00: i64 = 0; firma _00 = jt_push_me(a, arr, 0, m00, -1074); // 0.0
+    firma m01: i64 = 0; firma _01 = jt_push_me(a, arr, 1, m01, -1074); // -0.0
+    firma m02: i64 = 4503599627370496; firma _02 = jt_push_me(a, arr, 0, m02, -52); // 1.0
+    firma m03: i64 = 4503599627370496; firma _03 = jt_push_me(a, arr, 1, m03, -52); // -1.0
+    firma m04: i64 = 4661929301770240; firma _04 = jt_push_me(a, arr, 0, m04, -45); // 132.5
+    firma m05: i64 = 5854679515581645; firma _05 = jt_push_me(a, arr, 0, m05, -53); // 0.65
+    firma m06: i64 = 4503599627370496; firma _06 = jt_push_me(a, arr, 1, m06, -53); // -0.5
+    firma m07: i64 = 7205759403792794; firma _07 = jt_push_me(a, arr, 0, m07, -56); // 0.1
+    firma m08: i64 = 5764607523034235; firma _08 = jt_push_me(a, arr, 0, m08, -59); // 0.01
+    firma m09: i64 = 4611686018427388; firma _09 = jt_push_me(a, arr, 0, m09, -62); // 0.001
+    firma m10: i64 = 7378697629483821; firma _10 = jt_push_me(a, arr, 0, m10, -66); // 0.0001
+    firma m11: i64 = 5902958103587057; firma _11 = jt_push_me(a, arr, 0, m11, -69); // 1.0e-5
+    firma m12: i64 = 4722366482869645; firma _12 = jt_push_me(a, arr, 0, m12, -72); // 1.0e-6
+    firma m13: i64 = 7555786372591432; firma _13 = jt_push_me(a, arr, 0, m13, -76); // 1.0e-7
+    firma m14: i64 = 5666839779443574; firma _14 = jt_push_me(a, arr, 0, m14, -75); // 1.5e-7
+    firma m15: i64 = 8796093022208000; firma _15 = jt_push_me(a, arr, 0, m15, -43); // 1000.0
+    firma m16: i64 = 8589934592000000; firma _16 = jt_push_me(a, arr, 0, m16, -33); // 1000000.0
+    firma m17: i64 = 5368708583129088; firma _17 = jt_push_me(a, arr, 0, m17, -29); // 9999999.0
+    firma m18: i64 = 5368709120000000; firma _18 = jt_push_me(a, arr, 0, m18, -29); // 10000000.0
+    firma m19: i64 = 6628035675553792; firma _19 = jt_push_me(a, arr, 0, m19, -29); // 12345678.5
+    firma m20: i64 = 7205752198033390; firma _20 = jt_push_me(a, arr, 0, m20, -56); // 0.0999999
+    firma m21: i64 = 5559999489367579; firma _21 = jt_push_me(a, arr, 0, m21, -52); // 1.23456789
+    firma m22: i64 = 6103515625000000; firma _22 = jt_push_me(a, arr, 0, m22, 14); // 1.0e20
+    firma m23: i64 = 7740561859543040; firma _23 = jt_push_me(a, arr, 0, m23, -44); // 440.0
+    firma m24: i64 = 7749357952565248; firma _24 = jt_push_me(a, arr, 0, m24, -44); // 440.5
+    firma m25: i64 = 7205759403792794; firma _25 = jt_push_me(a, arr, 1, m25, -56); // -0.1
+    firma m26: i64 = 7749357952565248; firma _26 = jt_push_me(a, arr, 1, m26, -44); // -440.5
+    firma m27: i64 = 7555786372591432; firma _27 = jt_push_me(a, arr, 1, m27, -76); // -1.0e-7
+    firma m28: i64 = 8285044871266304; firma _28 = jt_push_me(a, arr, 0, m28, -26); // 123456789.125
+    firma m29: i64 = 8895999183877727; firma _29 = jt_push_me(a, arr, 0, m29, -56); // 0.12345678901234568
+    firma m30: i64 = 4503599895805952; firma _30 = jt_push_me(a, arr, 0, m30, -28); // 16777217.0
+    firma m31: i64 = 7629394531250000; firma _31 = jt_push_me(a, arr, 0, m31, 17); // 1.0e21
+    firma m32: i64 = 5404319552844596; firma _32 = jt_push_me(a, arr, 0, m32, -54); // 0.30000000000000004
+    firma m33: i64 = 7074237752028440; firma _33 = jt_push_me(a, arr, 0, m33, -51); // 3.141592653589793
+    firma m34: i64 = 7555786372591432; firma _34 = jt_push_me(a, arr, 0, m34, -78); // 2.5e-8
+    firma m35: i64 = 4503599627370496; firma _35 = jt_push_me(a, arr, 1, m35, -54); // -0.25
+    firma m36: i64 = 6004799503160661; firma _36 = jt_push_me(a, arr, 0, m36, -54); // 1/3
+    firma m37: i64 = 4503599627370497; firma _37 = jt_push_me(a, arr, 0, m37, -52); // 1.0000000000000002
+    firma m38: i64 = 9007199254740991; firma _38 = jt_push_me(a, arr, 0, m38, -53); // 0.9999999999999999
+    firma m39: i64 = 9007199254740991; firma _39 = jt_push_me(a, arr, 0, m39, -54); // 0.49999999999999994
+    firma m40: i64 = 7205759403792793; firma _40 = jt_push_me(a, arr, 0, m40, -56); // 0.09999999999999999
+    firma m41: i64 = 7205759403792795; firma _41 = jt_push_me(a, arr, 0, m41, -56); // 0.10000000000000002
+    firma m42: i64 = 5629499534213119; firma _42 = jt_push_me(a, arr, 0, m42, -49); // 9.999999999999998
+    firma m43: i64 = 5629499534213121; firma _43 = jt_push_me(a, arr, 0, m43, -49); // 10.000000000000002
+    firma m44: i64 = 9007199254740991; firma _44 = jt_push_me(a, arr, 0, m44, 0); // 2^53-1
+    firma m45: i64 = 4503599627370496; firma _45 = jt_push_me(a, arr, 0, m45, 1); // 2^53
+    firma m46: i64 = 4503599627370497; firma _46 = jt_push_me(a, arr, 0, m46, 1); // 2^53+2
+    firma m47: i64 = 4503599627370496; firma _47 = jt_push_me(a, arr, 0, m47, -104); // 2^-52
+    firma m48: i64 = 4503599627370496; firma _48 = jt_push_me(a, arr, 0, m48, -105); // 2^-53
+    firma m49: i64 = 5854679300833280; firma _49 = jt_push_me(a, arr, 0, m49, -53); // f32(0.65)
+    firma m50: i64 = 7205759511166976; firma _50 = jt_push_me(a, arr, 0, m50, -56); // f32(0.1)
+    firma m51: i64 = 5404319767592960; firma _51 = jt_push_me(a, arr, 0, m51, -54); // f32(0.3)
+    firma m52: i64 = 7074237948887040; firma _52 = jt_push_me(a, arr, 0, m52, -51); // f32(3.1415927)
+    firma m53: i64 = 4503599627370496; firma _53 = jt_push_me(a, arr, 0, m53, -53); // 0.5
+    firma m54: i64 = 4503599627370496; firma _54 = jt_push_me(a, arr, 0, m54, -54); // 0.25
+    firma m55: i64 = 4503599627370496; firma _55 = jt_push_me(a, arr, 0, m55, -55); // 0.125
+    firma m56: i64 = 4503599627370496; firma _56 = jt_push_me(a, arr, 0, m56, -56); // 0.0625
+    firma m57: i64 = 4503599627370496; firma _57 = jt_push_me(a, arr, 0, m57, -57); // 0.03125
+    firma m58: i64 = 4768371582031250; firma _58 = jt_push_me(a, arr, 0, m58, 21); // 1e22
+    firma m59: i64 = 5960464477539062; firma _59 = jt_push_me(a, arr, 0, m59, 24); // 1e23
+    firma m60: i64 = 7450580596923828; firma _60 = jt_push_me(a, arr, 0, m60, 27); // 1e24
+    firma m61: i64 = 5147557589468029; firma _61 = jt_push_me(a, arr, 0, m61, 280); // 1e100
+    firma m62: i64 = 5010420900022432; firma _62 = jt_push_me(a, arr, 0, m62, 971); // 1e308
+    firma m63: i64 = 9007199254740991; firma _63 = jt_push_me(a, arr, 0, m63, 971); // maxDouble
+    firma m64: i64 = 9007199254740991; firma _64 = jt_push_me(a, arr, 1, m64, 971); // -maxDouble
+    firma m65: i64 = 9007199254740990; firma _65 = jt_push_me(a, arr, 0, m65, 971); // maxDouble-1ulp
+    firma m66: i64 = 1; firma _66 = jt_push_me(a, arr, 0, m66, -1074); // 5e-324
+    firma m67: i64 = 1; firma _67 = jt_push_me(a, arr, 1, m67, -1074); // -5e-324
+    firma m68: i64 = 2; firma _68 = jt_push_me(a, arr, 0, m68, -1074); // 1e-323
+    firma m69: i64 = 3; firma _69 = jt_push_me(a, arr, 0, m69, -1074); // 1.5e-323
+    firma m70: i64 = 4503599627370495; firma _70 = jt_push_me(a, arr, 0, m70, -1074); // maxSubnormal
+    firma m71: i64 = 4503599627370496; firma _71 = jt_push_me(a, arr, 0, m71, -1074); // minNormal
+    firma m72: i64 = 4503599627370497; firma _72 = jt_push_me(a, arr, 0, m72, -1074); // minNormal+1ulp
+    firma m73: i64 = 2024022533073106; firma _73 = jt_push_me(a, arr, 0, m73, -1074); // 1e-308
+    firma m74: i64 = 4503599627370496; firma _74 = jt_push_me(a, arr, 0, m74, -202); // 7.006492321624085e-46
+    // Non-finite IEEE-754 values (aeson ToJSON Double: null, "+inf", "-inf")
+    firma pos_inf: f64 = 1.0e308 * 10.0;
+    firma neg_inf: f64 = 0.0 - pos_inf;
+    firma nan_val: f64 = pos_inf - pos_inf;
+    firma _75 = json_array_push(a, arr, json_new_f64(a, nan_val));
+    firma _76 = json_array_push(a, arr, json_new_f64(a, pos_inf));
+    firma _77 = json_array_push(a, arr, json_new_f64(a, neg_inf));
     firma _e = json_encode(a, arr);
     redde jt_emit_out(s, a);
 }
