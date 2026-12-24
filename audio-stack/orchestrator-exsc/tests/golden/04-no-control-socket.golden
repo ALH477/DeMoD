@@ -1,0 +1,52 @@
+# session 04-no-control-socket
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --rt-core 2 --data-dir <WORK>/data --restart-delay-ms 5 --max-restart-ms 6 --shutdown-timeout-ms 7
+control socket: absent (no --control-socket)
+wait-running: ok
+connect-expect-fail: ENOENT
+dump regions heartbeat snapshot:
+  regions:
+    /demod-params: size=896 mode=0600
+    /demod-audio-cmd: size=16576 mode=0600
+    /demod-audio-evt: size=16576 mode=0600
+    /demod-heartbeat: size=256 mode=0600
+    /demod-mkt-shm: absent
+  heartbeat: rt_timestamp_us=<TIME> rt_callback_count=0 rt_xrun_count=0 rt_alive=1 rt_cpu_load=0
+  snapshot: sequence=<SEQ> dirty=0
+    pitch_hz=0 pitch_confidence=0 midi_note=0
+    bpm=0 beat_count=0 fx_bypass_mask=0x00000000
+    fx_params=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    synth_mix_mode=0 synth_gain=0 osc_route_version=0
+    bt_codec_id=0 bt_connected=0 sdr_center_freq_mhz=0 sdr_bandwidth_khz=0
+    timestamp_us=0
+    reserved_zero=1
+rt-log:
+  launch #1 argv=[<FAKE_RT>, --core, 2] affinity=2 sched=other/0 heartbeat=on mark=golden
+signal SIGTERM
+exit: status 0
+final-log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after SIGTERM
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

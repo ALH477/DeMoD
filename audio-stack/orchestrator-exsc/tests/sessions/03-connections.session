@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Multiple clients: per-connection framing, several connections at once,
+# pipelined requests without waiting for replies, and a client that goes away.
+arg --rt-core 2
+wait-running
+connect a
+connect b
+send a {"id":"a1","op":"set_bpm","bpm":111}
+send b {"id":"b1","op":"set_bpm","bpm":111}
+send-noreply a {"id":"a2","op":"ping"}
+send-noreply a {"id":"a3","op":"ping"}
+send-noreply a {"id":"a4","op":"list_slots"}
+read-eof a
+send b {"id":"b2","op":"get_health"}
+close a
+send b {"id":"b3","op":"ping"}
+close b
+connect e
+send e {"id":"e1","op":"set_slot_gain","slot":1,"gain":0.25}
+close e
+sleep 100
+rt-cmds
+dump snapshot

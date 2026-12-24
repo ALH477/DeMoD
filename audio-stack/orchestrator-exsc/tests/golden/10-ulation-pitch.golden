@@ -1,0 +1,74 @@
+# session 10-ulation-pitch
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --control-socket <WORK>/run/demod/control.sock --rt-core 2
+env: FAKE_RT_CALLBACKS=count
+env: FAKE_RT_EVENTS=1
+env: FAKE_RT_TONE_HZ=440
+control socket: created
+wait-running: ok
+dump snapshot:
+  snapshot: sequence=<SEQ> dirty=1
+    pitch_hz=440.0 pitch_confidence=1.0000 midi_note=69
+    bpm=120 beat_count=0 fx_bypass_mask=0x00000000
+    fx_params=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    synth_mix_mode=0 synth_gain=1 osc_route_version=0
+    bt_codec_id=0 bt_connected=0 sdr_center_freq_mhz=0 sdr_bandwidth_khz=0
+    timestamp_us=<TIME>
+    reserved_zero=1
+dump snapshot:
+  snapshot: sequence=<SEQ> dirty=1
+    pitch_hz=440.0 pitch_confidence=1.0000 midi_note=69
+    bpm=120 beat_count=0 fx_bypass_mask=0x00000000
+    fx_params=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    synth_mix_mode=0 synth_gain=1 osc_route_version=0
+    bt_codec_id=0 bt_connected=0 sdr_center_freq_mhz=0 sdr_bandwidth_khz=0
+    timestamp_us=<TIME>
+    reserved_zero=1
+dump snapshot evt heartbeat:
+  snapshot: sequence=<SEQ> dirty=1
+    pitch_hz=440.0 pitch_confidence=1.0000 midi_note=69
+    bpm=120 beat_count=0 fx_bypass_mask=0x00000000
+    fx_params=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    synth_mix_mode=0 synth_gain=1 osc_route_version=0
+    bt_codec_id=0 bt_connected=0 sdr_center_freq_mhz=0 sdr_bandwidth_khz=0
+    timestamp_us=<TIME>
+    reserved_zero=1
+  evt_ring: capacity=4096 write_idx=<IDX> read_idx=<IDX> pending=0
+    floats:
+  heartbeat: rt_timestamp_us=<TIME> rt_callback_count=<COUNT> rt_xrun_count=0 rt_alive=1 rt_cpu_load=0
+connect c
+send  "{\"id\":\"h\",\"op\":\"get_health\"}"
+reply {"data":{"alive":true,"callbacks":"<COUNT>","children":[{"name":"demod-rt","restarts":0,"status":"running","uptime_us":0}],"cpu_load":0,"hb_us":"<TIME>","now_us":"<TIME>","xruns":0},"id":"h","ok":true,"v":1}
+close c
+wait-log evt ring: ok
+log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+  [orchestrator] pitch: 440Hz A4 (conf=100%) detections=<COUNT>
+  [orchestrator] evt ring: pong=1 xrun=1 fx_loaded=1 fx_error=1 unknown=1
+final-log:
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after SIGTERM
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# The RT binary does not exist: exec fails in the child (exit 204), which is
+# terminal: status Failed, no restart.
+arg --rt-core 2 --rt-binary {WORK}/no-such-demod-rt
+wait-log child exec failed before startup completed 60000
+sleep 1500
+connect c
+send c {"id":"h","op":"get_health"}
+faust a.so
+send c {"id":"load","op":"load_fx","slot":0,"path":"{WORK}/fx/a.so"}
+log
+close c

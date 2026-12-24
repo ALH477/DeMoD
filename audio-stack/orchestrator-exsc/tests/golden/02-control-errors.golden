@@ -1,0 +1,141 @@
+# session 02-control-errors
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --control-socket <WORK>/run/demod/control.sock --rt-core 2
+control socket: created
+wait-running: ok
+connect c
+send  "{not json"
+reply {"err":"parse: Unexpected \"not json\", expecting record key literal or }","id":"","ok":false,"v":1}
+send  ""
+reply {"err":"parse: Unexpected end-of-input, expecting JSON value","id":"","ok":false,"v":1}
+send  "   "
+reply {"err":"parse: Unexpected end-of-input, expecting JSON value","id":"","ok":false,"v":1}
+send  "[1,2]"
+reply {"err":"request must be a JSON object","id":"","ok":false,"v":1}
+send  "\"string\""
+reply {"err":"request must be a JSON object","id":"","ok":false,"v":1}
+send  "42"
+reply {"err":"request must be a JSON object","id":"","ok":false,"v":1}
+send  "null"
+reply {"err":"request must be a JSON object","id":"","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"legacy\",\"cmd\":\"set_bpm\",\"bpm\":100}"
+reply {"err":"missing op","id":"legacy","ok":false,"v":1}
+send  "{\"cmd\":\"set_param\",\"slot\":0,\"idx\":1,\"value\":0.5}"
+reply {"err":"missing op","id":"","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"bad\",\"op\":\"nope\"}"
+reply {"err":"unknown op: nope","id":"bad","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"opnum\",\"op\":5}"
+reply {"err":"missing op","id":"opnum","ok":false,"v":1}
+send  "{\"v\":1,\"id\":null,\"op\":\"ping\"}"
+reply {"data":{"pong":true,"queued":true},"id":"","ok":true,"v":1}
+send  "{\"v\":1,\"id\":true,\"op\":\"ping\"}"
+reply {"data":{"pong":true,"queued":true},"id":"","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"esc\",\"op\":\"\\u0070ing\"}"
+reply {"data":{"pong":true,"queued":true},"id":"esc","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"frac\",\"op\":\"set_param\",\"slot\":0.6,\"idx\":3,\"value\":0.1}"
+reply {"data":{"idx":3,"slot":1,"value":0.1},"id":"frac","ok":true,"v":1}
+send  "{\"op\":\"ping\"} trailing"
+reply {"err":"parse: Trailing garbage","id":"","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"unicode-é\",\"op\":\"unknown-ü\"}"
+reply {"err":"unknown op: unknown-ü","id":"unicode-é","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"unterminated"
+reply {"err":"parse: Unexpected end-of-input while parsing string literal","id":"","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"gain\",\"op\":\"set_gain\",\"gain\":-1}"
+reply {"err":"set_gain requires gain(number >= 0)","id":"gain","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"gain2\",\"op\":\"set_gain\",\"gain\":\"x\"}"
+reply {"err":"set_gain requires gain(number)","id":"gain2","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"bpm0\",\"op\":\"set_bpm\",\"bpm\":0}"
+reply {"err":"set_bpm requires bpm(number > 0)","id":"bpm0","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"bpmx\",\"op\":\"set_bpm\"}"
+reply {"err":"set_bpm requires bpm(number)","id":"bpmx","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"slot16\",\"op\":\"unload_fx\",\"slot\":16}"
+reply {"err":"slot out of range (0-15)","id":"slot16","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"slotneg\",\"op\":\"unload_fx\",\"slot\":-1}"
+reply {"err":"slot out of range (0-15)","id":"slotneg","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"slotstr\",\"op\":\"unload_fx\",\"slot\":\"1\"}"
+reply {"err":"unload_fx requires slot(int)","id":"slotstr","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"idx16\",\"op\":\"set_param\",\"slot\":0,\"idx\":16,\"value\":1}"
+reply {"err":"idx out of range (0-15)","id":"idx16","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"byp\",\"op\":\"bypass_fx\",\"slot\":0,\"on\":1}"
+reply {"err":"bypass_fx requires slot(int) and on(bool)","id":"byp","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"missing\",\"op\":\"load_fx\",\"slot\":0,\"path\":\"<WORK>/fx/does-not-exist.so\"}"
+reply {"err":"load_fx path does not exist: <WORK>/fx/does-not-exist.so","id":"missing","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"nopath\",\"op\":\"load_fx\",\"slot\":0}"
+reply {"err":"load_fx requires slot(int) and path(string)","id":"nopath","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"sload\",\"op\":\"synth.load\",\"slot\":0,\"path\":\"<WORK>/fx/missing.so\"}"
+reply {"err":"synth.load path does not exist: <WORK>/fx/missing.so","id":"sload","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"smode\",\"op\":\"synth.mode\",\"mode\":\"loud\"}"
+reply {"err":"synth.mode requires mode(sum|dry|synth-only)","id":"smode","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"smode2\",\"op\":\"synth.mode\",\"mode\":\"synth\"}"
+reply {"data":{"mode":2},"id":"smode2","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"sgain\",\"op\":\"synth.gain\",\"value\":1.5}"
+reply {"err":"synth.gain requires value(number 0..1)","id":"sgain","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"non\",\"op\":\"synth.note_on\",\"slot\":0,\"note\":128,\"velocity\":1}"
+reply {"err":"note out of range (0-127)","id":"non","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"non2\",\"op\":\"synth.note_on\",\"slot\":0,\"note\":60,\"velocity\":0}"
+reply {"err":"velocity out of range (1-127)","id":"non2","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"noff\",\"op\":\"synth.note_off\",\"slot\":16,\"note\":60}"
+reply {"err":"slot out of range (0-15)","id":"noff","ok":false,"v":1}
+send  "{\"v\":1,\"id\":\"big\",\"op\":\"set_bpm\",\"bpm\":1e3}"
+reply {"data":{"bpm":1000},"id":"big","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"tiny\",\"op\":\"set_param\",\"slot\":1,\"idx\":1,\"value\":0.1}"
+reply {"data":{"idx":1,"slot":1,"value":0.1},"id":"tiny","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"precise\",\"op\":\"set_gain\",\"gain\":0.1234567890123456789}"
+reply {"data":{"gain":0.12345678901234568},"id":"precise","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"dup\",\"op\":\"set_bpm\",\"op\":\"ping\",\"bpm\":90}"
+reply {"data":{"bpm":90},"id":"dup","ok":true,"v":1}
+dump cmd snapshot:
+  cmd_ring: capacity=4096 write_idx=19 read_idx=19 pending=0
+  snapshot: sequence=<SEQ> dirty=1
+    pitch_hz=0 pitch_confidence=0 midi_note=-1
+    bpm=90 beat_count=0 fx_bypass_mask=0x00000000
+    fx_params=0,0.100000001,0,0.100000001,0,0,0,0,0,0,0,0,0,0,0,0
+    synth_mix_mode=2 synth_gain=1 osc_route_version=0
+    bt_codec_id=0 bt_connected=0 sdr_center_freq_mhz=0 sdr_bandwidth_khz=0
+    timestamp_us=<TIME>
+    reserved_zero=1
+rt-cmds:
+  cmd 90
+  cmd 90
+  cmd 90
+  cmd 4 1 3 0.100000001
+  cmd 23 2
+  cmd 10 1000
+  cmd 4 1 1 0.100000001
+  cmd 11 0.123456791
+  cmd 10 90
+close c
+connect d
+send-raw-hex 7b226f70223a2270696e67227d
+shutdown-write d
+reply {"data":{"pong":true,"queued":true},"id":"","ok":true,"v":1}
+read-eof d: eof
+close d
+final-log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after SIGTERM
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

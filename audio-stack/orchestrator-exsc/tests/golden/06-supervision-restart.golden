@@ -1,0 +1,62 @@
+# session 06-supervision-restart
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --control-socket <WORK>/run/demod/control.sock --rt-core 2
+env: FAKE_RT_SCRIPT_1=exit_after_ms=1500,exit_code=3
+env: FAKE_RT_SCRIPT_2=exit_after_ms=1500,exit_code=0
+control socket: created
+wait-running: ok
+connect c
+send  "{\"id\":\"h1\",\"op\":\"get_health\"}"
+reply {"data":{"alive":true,"callbacks":0,"children":[{"name":"demod-rt","restarts":0,"status":"running","uptime_us":0}],"cpu_load":0,"hb_us":"<TIME>","now_us":"<TIME>","xruns":0},"id":"h1","ok":true,"v":1}
+wait-launches 2: ok
+wait-running: ok
+send  "{\"id\":\"h2\",\"op\":\"get_health\"}"
+reply {"data":{"alive":true,"callbacks":0,"children":[{"name":"demod-rt","restarts":1,"status":"running","uptime_us":"<UPTIME>"}],"cpu_load":0,"hb_us":"<TIME>","now_us":"<TIME>","xruns":0},"id":"h2","ok":true,"v":1}
+wait-launches 3: ok
+wait-running: ok
+send  "{\"id\":\"h3\",\"op\":\"get_health\"}"
+reply {"data":{"alive":true,"callbacks":0,"children":[{"name":"demod-rt","restarts":2,"status":"running","uptime_us":"<UPTIME>"}],"cpu_load":0,"hb_us":"<TIME>","now_us":"<TIME>","xruns":0},"id":"h3","ok":true,"v":1}
+log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+  [demod-rt] exited after <SEC>s: ChildExited (Exited (ExitFailure 3))
+  [demod-rt] restart #1 in 200ms
+  [demod-rt] launching
+  [demod-rt] pid=<PID>
+  [demod-rt] exited after <SEC>s: ChildExited (Exited ExitSuccess)
+  [demod-rt] restart #2 in 400ms
+  [demod-rt] launching
+  [demod-rt] pid=<PID>
+rt-log:
+  launch #1 argv=[<FAKE_RT>, --core, 2] affinity=2 sched=other/0 heartbeat=on mark=golden
+  launch #2 argv=[<FAKE_RT>, --core, 2] affinity=2 sched=other/0 heartbeat=on mark=golden
+  launch #3 argv=[<FAKE_RT>, --core, 2] affinity=2 sched=other/0 heartbeat=on mark=golden
+close c
+signal SIGTERM
+exit: status 0
+final-log:
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after SIGTERM
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

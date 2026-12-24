@@ -1,0 +1,53 @@
+# session 07-supervision-heartbeat
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --control-socket <WORK>/run/demod/control.sock --rt-core 2 --heartbeat-ms 500
+env: FAKE_RT_SCRIPT_1=hb_stop_after_ms=1200
+env: FAKE_RT_SCRIPT_2=no_heartbeat=1
+control socket: created
+wait-running: ok
+connect c
+wait-launches 2: ok
+send  "{\"id\":\"h\",\"op\":\"get_health\"}"
+reply {"data":{"alive":false,"callbacks":0,"children":[{"name":"demod-rt","restarts":1,"status":"running","uptime_us":"<UPTIME>"}],"cpu_load":0,"hb_us":"<TIME>","now_us":"<TIME>","xruns":0},"id":"h","ok":true,"v":1}
+dump heartbeat:
+  heartbeat: rt_timestamp_us=<TIME> rt_callback_count=0 rt_xrun_count=0 rt_alive=0 rt_cpu_load=0
+log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+  [demod-rt] heartbeat stale by <MS>ms
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after <SEC>s: ChildHeartbeatTimeout <US>
+  [demod-rt] exited after SIGTERM
+  [demod-rt] restart #1 in 200ms
+  [demod-rt] launching
+  [demod-rt] pid=<PID>
+rt-log:
+  launch #1 argv=[<FAKE_RT>, --core, 2] affinity=2 sched=other/0 heartbeat=on mark=golden
+  launch #2 argv=[<FAKE_RT>, --core, 2] affinity=2 sched=other/0 heartbeat=off mark=golden
+close c
+final-log:
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after SIGTERM
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

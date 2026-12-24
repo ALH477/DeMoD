@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Supervision: the child exits on its own (exit 3, then a signal-free exit 0
+# on the next launch), and the supervisor restarts it with backoff.
+arg --rt-core 2
+env FAKE_RT_SCRIPT_1=exit_after_ms=1500,exit_code=3 FAKE_RT_SCRIPT_2=exit_after_ms=1500,exit_code=0
+wait-running
+connect c
+send c {"id":"h1","op":"get_health"}
+wait-launches 2
+wait-running
+send c {"id":"h2","op":"get_health"}
+wait-launches 3
+wait-running
+send c {"id":"h3","op":"get_health"}
+log
+rt-log
+close c
+signal TERM
+wait-exit

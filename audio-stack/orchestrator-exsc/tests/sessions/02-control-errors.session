@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Error paths and JSON edge cases: exact aeson parse-error text, envelope
+# rules, id echoing, argument validation and range checks.
+arg --rt-core 2
+wait-running
+connect c
+send c {not json
+send c
+send c    
+send c [1,2]
+send c "string"
+send c 42
+send c null
+send c {"v":1,"id":"legacy","cmd":"set_bpm","bpm":100}
+send c {"cmd":"set_param","slot":0,"idx":1,"value":0.5}
+send c {"v":1,"id":"bad","op":"nope"}
+send c {"v":1,"id":"opnum","op":5}
+send c {"v":1,"id":null,"op":"ping"}
+send c {"v":1,"id":true,"op":"ping"}
+send c {"v":1,"id":"esc","op":"\u0070ing"}
+send c {"v":1,"id":"frac","op":"set_param","slot":0.6,"idx":3,"value":0.1}
+send c {"op":"ping"} trailing
+send c {"v":1,"id":"unicode-é","op":"unknown-ü"}
+send c {"v":1,"id":"unterminated
+send c {"v":1,"id":"gain","op":"set_gain","gain":-1}
+send c {"v":1,"id":"gain2","op":"set_gain","gain":"x"}
+send c {"v":1,"id":"bpm0","op":"set_bpm","bpm":0}
+send c {"v":1,"id":"bpmx","op":"set_bpm"}
+send c {"v":1,"id":"slot16","op":"unload_fx","slot":16}
+send c {"v":1,"id":"slotneg","op":"unload_fx","slot":-1}
+send c {"v":1,"id":"slotstr","op":"unload_fx","slot":"1"}
+send c {"v":1,"id":"idx16","op":"set_param","slot":0,"idx":16,"value":1}
+send c {"v":1,"id":"byp","op":"bypass_fx","slot":0,"on":1}
+send c {"v":1,"id":"missing","op":"load_fx","slot":0,"path":"{WORK}/fx/does-not-exist.so"}
+send c {"v":1,"id":"nopath","op":"load_fx","slot":0}
+send c {"v":1,"id":"sload","op":"synth.load","slot":0,"path":"{WORK}/fx/missing.so"}
+send c {"v":1,"id":"smode","op":"synth.mode","mode":"loud"}
+send c {"v":1,"id":"smode2","op":"synth.mode","mode":"synth"}
+send c {"v":1,"id":"sgain","op":"synth.gain","value":1.5}
+send c {"v":1,"id":"non","op":"synth.note_on","slot":0,"note":128,"velocity":1}
+send c {"v":1,"id":"non2","op":"synth.note_on","slot":0,"note":60,"velocity":0}
+send c {"v":1,"id":"noff","op":"synth.note_off","slot":16,"note":60}
+send c {"v":1,"id":"big","op":"set_bpm","bpm":1e3}
+send c {"v":1,"id":"tiny","op":"set_param","slot":1,"idx":1,"value":0.1}
+send c {"v":1,"id":"precise","op":"set_gain","gain":0.1234567890123456789}
+send c {"v":1,"id":"dup","op":"set_bpm","op":"ping","bpm":90}
+sleep 100
+dump cmd snapshot
+rt-cmds
+close c
+connect d
+send-raw-hex d 7b226f70223a2270696e67227d
+shutdown-write d
+read-eof d
+close d

@@ -1,0 +1,73 @@
+# session 03-connections
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --control-socket <WORK>/run/demod/control.sock --rt-core 2
+control socket: created
+wait-running: ok
+connect a
+connect b
+send  "{\"id\":\"a1\",\"op\":\"set_bpm\",\"bpm\":111}"
+reply {"data":{"bpm":111},"id":"a1","ok":true,"v":1}
+send  "{\"id\":\"b1\",\"op\":\"set_bpm\",\"bpm\":111}"
+reply {"data":{"bpm":111},"id":"b1","ok":true,"v":1}
+send-noreply "{\"id\":\"a2\",\"op\":\"ping\"}"
+send-noreply "{\"id\":\"a3\",\"op\":\"ping\"}"
+send-noreply "{\"id\":\"a4\",\"op\":\"list_slots\"}"
+reply {"data":{"pong":true,"queued":true},"id":"a2","ok":true,"v":1}
+reply {"data":{"pong":true,"queued":true},"id":"a3","ok":true,"v":1}
+reply {"data":{"bypass_mask":0,"count":16,"slots":[{"bypassed":false,"loaded":false,"path":null,"slot":0,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":1,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":2,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":3,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":4,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":5,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":6,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":7,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":8,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":9,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":10,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":11,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":12,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":13,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":14,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":15,"value":0}]},"id":"a4","ok":true,"v":1}
+read-eof a: still open
+send  "{\"id\":\"b2\",\"op\":\"get_health\"}"
+reply {"data":{"alive":true,"callbacks":0,"children":[{"name":"demod-rt","restarts":0,"status":"running","uptime_us":0}],"cpu_load":0,"hb_us":"<TIME>","now_us":"<TIME>","xruns":0},"id":"b2","ok":true,"v":1}
+close a
+send  "{\"id\":\"b3\",\"op\":\"ping\"}"
+reply {"data":{"pong":true,"queued":true},"id":"b3","ok":true,"v":1}
+close b
+connect e
+send  "{\"id\":\"e1\",\"op\":\"set_slot_gain\",\"slot\":1,\"gain\":0.25}"
+reply {"data":{"gain":0.25,"slot":1},"id":"e1","ok":true,"v":1}
+close e
+rt-cmds:
+  cmd 10 111
+  cmd 10 111
+  cmd 90
+  cmd 90
+  cmd 90
+  cmd 12 1 0.25
+dump snapshot:
+  snapshot: sequence=<SEQ> dirty=1
+    pitch_hz=0 pitch_confidence=0 midi_note=-1
+    bpm=111 beat_count=0 fx_bypass_mask=0x00000000
+    fx_params=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    synth_mix_mode=0 synth_gain=1 osc_route_version=0
+    bt_codec_id=0 bt_connected=0 sdr_center_freq_mhz=0 sdr_bandwidth_khz=0
+    timestamp_us=<TIME>
+    reserved_zero=1
+final-log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+  [orchestrator] evt ring: pong=2 xrun=0 fx_loaded=0 fx_error=0 unknown=0
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after SIGTERM
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

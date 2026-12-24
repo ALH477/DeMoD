@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Heartbeat timeout: launch 1 stops updating its heartbeat but keeps running,
+# so the supervisor kills it and restarts it. Launch 2 never writes a
+# heartbeat at all, which the supervisor does not time out.
+arg --rt-core 2 --heartbeat-ms 500
+env FAKE_RT_SCRIPT_1=hb_stop_after_ms=1200 FAKE_RT_SCRIPT_2=no_heartbeat=1
+wait-running
+connect c
+wait-launches 2
+sleep 500
+sleep 1500
+send c {"id":"h","op":"get_health"}
+dump heartbeat
+log
+rt-log
+close c

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Ulation pitch detection: fake_rt pushes a 440 Hz sine at 48 kHz into the
+# event ring, plus one of each event frame (PONG, XRUN, FX_LOADED, FX_ERROR,
+# unknown). The detected pitch shows up in the snapshot.
+normalize-timing-counters
+arg --rt-core 2
+env FAKE_RT_TONE_HZ=440 FAKE_RT_EVENTS=1 FAKE_RT_CALLBACKS=count
+wait-running
+sleep 1500
+dump snapshot
+sleep 1000
+dump snapshot
+sleep 1000
+dump snapshot evt heartbeat
+connect c
+send c {"id":"h","op":"get_health"}
+close c
+wait-log evt ring 12000
+log

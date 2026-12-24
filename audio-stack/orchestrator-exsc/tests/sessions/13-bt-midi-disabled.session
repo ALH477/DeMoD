@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# --bt-midi on a build without the bt-midi flag (the Nix build): the request
+# is logged and ignored. BLE-MIDI output itself is TODO (needs a bt-midi
+# build linked against a stub libdemod_bt).
+arg --rt-core 2 --bt-midi --bt-midi-name Golden
+wait-running
+connect c
+send c {"id":"ping","op":"ping"}
+close c
+log
