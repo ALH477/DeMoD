@@ -152,8 +152,8 @@ static const TestCase CASES[] = {
     { "log_sweep",          "log_sweep",          MODE_CONST,     0.75, 0.75, 0,    0   },
     { "fullscale_nearclip", "fullscale_nearclip", MODE_CONST,     1.00, 1.00, 0,    0   },
     { "fullscale_sat",      "fullscale_sat",      MODE_CONST,     2.00, 2.00, 0,    0   },
-    { "knob_change_ramp",   "knob_change_ramp",   MODE_KNOB_RAMP, 0.25, 1.00, 2400, 256 },
-    { "knob_change_step",   "knob_change_ramp",   MODE_KNOB_STEP, 0.25, 1.00, 2400, 0   },
+    { "knob_change_ramp",   "knob_change_ramp",   MODE_KNOB_RAMP, 0.25, 1.00, 2412, 256 },
+    { "knob_change_step",   "knob_change_ramp",   MODE_KNOB_STEP, 0.25, 1.00, 2412, 0   },
 };
 
 int main(int argc, char **argv) {
