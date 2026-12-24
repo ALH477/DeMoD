@@ -32,8 +32,8 @@ dump snapshot evt heartbeat:
     bt_codec_id=0 bt_connected=0 sdr_center_freq_mhz=0 sdr_bandwidth_khz=0
     timestamp_us=<TIME>
     reserved_zero=1
-  evt_ring: capacity=4096 write_idx=<IDX> read_idx=<IDX> pending=0
-    floats:
+  evt_ring: capacity=4096 write_idx=<IDX> read_idx=<IDX> pending=<PENDING>
+    floats: <SAMPLES>
   heartbeat: rt_timestamp_us=<TIME> rt_callback_count=<COUNT> rt_xrun_count=0 rt_alive=1 rt_cpu_load=0
 connect c
 send  "{\"id\":\"h\",\"op\":\"get_health\"}"

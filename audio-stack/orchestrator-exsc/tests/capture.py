@@ -9,12 +9,15 @@ normalized transcript per session to golden/<name>.golden.
 
   capture.py --orchestrator PATH [--update | --check] [--session NAME]...
              [--runs N] [--keep-work]
+  capture.py --lint
 
 --update  write golden files (default)
 --check   regenerate into a temporary directory and compare with golden/;
           exit 1 on any difference
 --runs N  capture every session N times and fail if the normalized
           transcripts differ between runs (determinism check)
+--lint    check that sessions/*.session and golden/*.golden are well-formed
+          without running the orchestrator (used by CI)
 
 Session directives (first word of a line; '#' starts a comment):
   arg WORD...          extra orchestrator arguments ({WORK} and {FAKE_RT}
@@ -26,6 +29,9 @@ Session directives (first word of a line; '#' starts a comment):
   marketplace off|online|offline   start a canned local bridge (online) or
                        point at a closed port (offline)
   bridge PATH JSON     canned bridge response for PATH (online)
+  normalize-snapshot-sequence
+                       replace the snapshot's publish "sequence" with
+                       <SEQ> (only for sessions where it is timing-inherent)
   wait-running [MS]    wait until fake_rt has logged a launch and the
                        heartbeat is alive (default timeout 10000 ms)
   wait-launches N [MS] wait until fake_rt has been launched N times
@@ -56,8 +62,10 @@ Normalization (applied to every recorded line; see README.md):
     become <TIME>; marketplace "generation" becomes <GEN>
   * pids: pid=<n>, SIGTERM → <n> and SIGKILL → <n> become <PID>
   * "heartbeat stale by <n>ms" becomes "heartbeat stale by <MS>ms"
-  * snapshot "sequence" (number of router publishes, which depends on how
-    the router's 10 ms ticks line up with the requests) becomes <SEQ>
+  * with the session directive normalize-snapshot-sequence, or
+    normalize-timing-counters, the snapshot "sequence" (number of router
+    publishes, which depends on how the router's 10 ms ticks line up with
+    the requests) becomes <SEQ>; elsewhere it is recorded as it is
   * "exited after <n>s" becomes "exited after <SEC>s"; nonzero
     "uptime_us" becomes "<UPTIME>"; "ChildHeartbeatTimeout <n>" becomes
     "ChildHeartbeatTimeout <US>"; ephemeral bridge ports become <PORT>
@@ -70,7 +78,10 @@ Normalization (applied to every recorded line; see README.md):
     that interleave are sorted into a fixed order; the child loop's
     "exited after <SEC>s" line during shutdown (sometimes lost when the
     worker thread is cancelled) is dropped
-  * marketplace offline "reason" strings become <REASON> (OS dependent)
+  * in the marketplace offline "reason", only the fd number in
+    "<socket: N>" becomes <FD>; the rest of the OS error text is kept
+  * log-line rules (dropping, collapsing, reordering) apply only to the
+    "log:" and "final-log:" sections, never to replies, dumps or rt-log
 """
 import argparse
 import difflib
@@ -154,6 +165,7 @@ class Session:
         self.conns = {}
         self.bufs = {}
         self.timing_counters = False
+        self.snapshot_sequence = False
         self.proc = None
         self.bridge = None
         self.log_seen = 0
@@ -208,6 +220,8 @@ class Session:
                 mkt = w[1]
             elif w[0] == "normalize-timing-counters":
                 self.timing_counters = True
+            elif w[0] == "normalize-snapshot-sequence":
+                self.snapshot_sequence = True
             elif w[0] == "bridge":
                 routes[w[1]] = s.split(None, 2)[2]
         sock = self.work / "run" / "demod" / "control.sock"
@@ -320,7 +334,8 @@ class Session:
             w = s.split()
             op = w[0]
             if op in ("arg", "env", "no-control-socket", "setup-marker", "faust",
-                      "marketplace", "bridge", "normalize-timing-counters"):
+                      "marketplace", "bridge", "normalize-timing-counters",
+                      "normalize-snapshot-sequence"):
                 continue
             if op == "sleep":
                 time.sleep(int(w[1]) / 1000.0)
@@ -488,22 +503,50 @@ class Session:
         text = re.sub(r"pid=\d+", "pid=<PID>", text)
         text = re.sub(r"(SIGTERM|SIGKILL) → \d+", r"\1 → <PID>", text)
         text = re.sub(r"heartbeat stale by \d+ms", "heartbeat stale by <MS>ms", text)
-        text = re.sub(r'"reason":"[^"]*"', '"reason":"<REASON>"', text)
+        text = re.sub(r"<socket: \d+>", "<socket: <FD>>", text)
         text = re.sub(r"http://127\.0\.0\.1:\d+", "http://127.0.0.1:<PORT>", text)
-        text = re.sub(r"^(\s*\[supervisor\] \d+ running, \d+ failed\n)(?:\1)+",
-                      r"\1", text, flags=re.M)
-        text = re.sub(r"\bsnapshot: sequence=\d+", "snapshot: sequence=<SEQ>", text)
+        if self.timing_counters or self.snapshot_sequence:
+            text = re.sub(r"\bsnapshot: sequence=\d+", "snapshot: sequence=<SEQ>", text)
         text = re.sub(r"detections=\d+", "detections=<COUNT>", text)
         if self.timing_counters:
-            text = re.sub(r"\bevt_ring: (capacity=\d+ write_idx=<IDX> read_idx=<IDX>) pending=\d+\n    floats:[^\n]*",
+            text = re.sub(r"\bevt_ring: (capacity=\d+ write_idx=\S+ read_idx=\S+) pending=\d+\n    floats:[^\n]*",
                           r"evt_ring: \1 pending=<PENDING>\n    floats: <SAMPLES>", text)
             text = re.sub(r"\bpitch_hz=(\S+) pitch_confidence=(\S+)", self.round_pitch, text)
             text = re.sub(r"\brt_callback_count=\d+", "rt_callback_count=<COUNT>", text)
             text = re.sub(r'"callbacks":\d+', '"callbacks":"<COUNT>"', text)
             text = re.sub(r"\b(write_idx|read_idx)=\d+", r"\1=<IDX>", text)
+        text = re.sub(r'"uptime_us":([1-9]\d*)', '"uptime_us":"<UPTIME>"', text)
+        return self.normalize_log_sections(text)
+
+    def normalize_log_sections(self, text):
+        """Apply the log-only rules to the "log:" and "final-log:" sections.
+
+        A log section starts at a "log:" or "final-log:" line and runs
+        through the indented lines that follow it. Everything else (control
+        replies, shm dumps, rt-log, rt-cmds) is left untouched by these rules.
+        """
+        lines = text.split("\n")
+        out = []
+        i = 0
+        while i < len(lines):
+            if lines[i] not in ("log:", "final-log:"):
+                out.append(lines[i])
+                i += 1
+                continue
+            j = i + 1
+            while j < len(lines) and lines[j].startswith("  "):
+                j += 1
+            block = "\n".join(lines[i + 1:j])
+            out.append(lines[i])
+            out.extend(self.normalize_log_block(block).split("\n"))
+            i = j
+        return "\n".join(out)
+
+    def normalize_log_block(self, text):
+        text = re.sub(r"^(\s*\[supervisor\] \d+ running, \d+ failed\n)(?:\1)+",
+                      r"\1", text, flags=re.M)
         text = re.sub(r"exited after \d+s:", "exited after <SEC>s:", text)
         text = re.sub(r"ChildHeartbeatTimeout \d+", "ChildHeartbeatTimeout <US>", text)
-        text = re.sub(r'"uptime_us":([1-9]\d*)', '"uptime_us":"<UPTIME>"', text)
         text = re.sub(r"^(\s*\[orchestrator\] (?:evt ring|pitch):.*\n)(?:\1)+", r"\1", text, flags=re.M)
         text = self.drop_shutdown_exit_lines(text)
         return self.canonical_log_order(text)
@@ -626,9 +669,201 @@ def capture_one(path, opts, work_root):
     return s.transcript()
 
 
+CONFIG_DIRECTIVES = {
+    "arg", "env", "no-control-socket", "setup-marker", "faust", "marketplace",
+    "bridge", "normalize-timing-counters", "normalize-snapshot-sequence",
+}
+STEP_DIRECTIVES = {
+    "wait-running", "wait-launches", "wait-log", "sleep", "connect", "close",
+    "send", "send-noreply", "send-raw-hex", "shutdown-write", "read-eof",
+    "stat-socket", "connect-expect-fail", "dump", "signal", "wait-exit",
+    "rt-log", "rt-cmds", "log", "bridge-requests",
+}
+DUMP_SECTIONS = {"regions", "cmd", "cmd-raw", "snapshot", "heartbeat", "evt", "mkt"}
+# Expected header of each session, built from parts so that this file does not
+# contain a second licence tag of its own.
+SPDX_SESSION = [
+    "# " + "SPDX-FileCopyrightText" + ": 2025-2026 DeMoD LLC",
+    "# " + "SPDX-License-Identifier" + ": GPL-3.0-only OR LicenseRef-DeMoD-Commercial",
+]
+NAME_RE = re.compile(r"^\d\d-[a-z0-9-]+$")
+
+
+def read_utf8(path, errors):
+    data = path.read_bytes()
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        errors.append("%s: not valid UTF-8 (%s)" % (path.name, e))
+        return None
+    if b"\r" in data:
+        errors.append("%s: CR line endings" % path.name)
+    if not text.endswith("\n"):
+        errors.append("%s: no newline at end of file" % path.name)
+    return text
+
+
+def lint_session(path, errors):
+    text = read_utf8(path, errors)
+    if text is None:
+        return
+    lines = text.split("\n")
+    if lines[:2] != SPDX_SESSION:
+        errors.append("%s: missing SPDX header lines" % path.name)
+    conns = set()
+    steps = 0
+    for n, raw in enumerate(lines, 1):
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        w = raw.split()
+        op = w[0]
+        where = "%s:%d" % (path.name, n)
+        if op not in CONFIG_DIRECTIVES and op not in STEP_DIRECTIVES:
+            errors.append("%s: unknown directive %r" % (where, op))
+            continue
+        if op not in CONFIG_DIRECTIVES:
+            steps += 1
+        args = w[1:]
+        if op in ("normalize-timing-counters", "normalize-snapshot-sequence",
+                  "no-control-socket", "stat-socket", "connect-expect-fail",
+                  "rt-log", "rt-cmds", "log", "bridge-requests"):
+            if args:
+                errors.append("%s: %s takes no arguments" % (where, op))
+        elif op == "arg":
+            if not args:
+                errors.append("%s: arg needs at least one word" % where)
+        elif op == "env":
+            if not args or not all("=" in a for a in args):
+                errors.append("%s: env needs KEY=VALUE" % where)
+        elif op == "setup-marker":
+            if args not in (["present"], ["absent"]):
+                errors.append("%s: setup-marker needs present|absent" % where)
+        elif op == "faust":
+            if len(args) != 1:
+                errors.append("%s: faust needs one NAME" % where)
+        elif op == "marketplace":
+            if args not in (["off"], ["online"], ["offline"]):
+                errors.append("%s: marketplace needs off|online|offline" % where)
+        elif op == "bridge":
+            if len(args) < 2:
+                errors.append("%s: bridge needs PATH JSON" % where)
+            else:
+                try:
+                    json.loads(raw.split(None, 2)[2])
+                except ValueError as e:
+                    errors.append("%s: bridge JSON does not parse (%s)" % (where, e))
+        elif op in ("sleep", "wait-launches"):
+            if not args or not all(a.isdigit() for a in args) or (op == "sleep" and len(args) != 1) \
+                    or (op == "wait-launches" and len(args) > 2):
+                errors.append("%s: %s needs a number" % (where, op))
+        elif op in ("wait-running", "wait-exit"):
+            if len(args) > 1 or (args and not args[0].isdigit()):
+                errors.append("%s: %s takes an optional timeout in ms" % (where, op))
+        elif op == "wait-log":
+            rest = raw.split(None, 1)[1].strip() if len(w) > 1 else ""
+            m = re.match(r"^(.*?)\s+(\d+)$", rest)
+            if m:
+                rest = m.group(1)
+            try:
+                re.compile(rest)
+            except re.error as e:
+                errors.append("%s: bad regex (%s)" % (where, e))
+            if not rest:
+                errors.append("%s: wait-log needs a regex" % where)
+        elif op in ("connect", "close", "shutdown-write", "read-eof"):
+            if len(args) > 1:
+                errors.append("%s: %s takes an optional connection name" % (where, op))
+            name = args[0] if args else "c"
+            if op == "connect":
+                if name in conns:
+                    errors.append("%s: connection %r already open" % (where, name))
+                conns.add(name)
+            elif name not in conns:
+                errors.append("%s: %s on connection %r which is not open" % (where, op, name))
+            elif op == "close":
+                conns.discard(name)
+        elif op in ("send", "send-noreply"):
+            m = re.match(r"^\S+\s+(\S+)(?: (.*))?$", raw)
+            if not m:
+                errors.append("%s: %s needs a connection name" % (where, op))
+            elif m.group(1) not in conns:
+                errors.append("%s: %s on connection %r which is not open" % (where, op, m.group(1)))
+        elif op == "send-raw-hex":
+            if not args or len(args) > 2:
+                errors.append("%s: send-raw-hex needs [NAME] HEX" % where)
+            else:
+                try:
+                    bytes.fromhex(args[-1])
+                except ValueError:
+                    errors.append("%s: send-raw-hex argument is not hex" % where)
+                name = args[0] if len(args) == 2 else "c"
+                if name not in conns:
+                    errors.append("%s: send-raw-hex on connection %r which is not open" % (where, name))
+        elif op == "dump":
+            if not args or any(a not in DUMP_SECTIONS for a in args):
+                errors.append("%s: dump needs sections from %s" % (where, sorted(DUMP_SECTIONS)))
+        elif op == "signal":
+            if args not in (["TERM"], ["INT"]):
+                errors.append("%s: signal needs TERM|INT" % where)
+    if steps == 0:
+        errors.append("%s: no steps" % path.name)
+
+
+def lint_golden(path, errors):
+    text = read_utf8(path, errors)
+    if text is None:
+        return
+    name = path.name[: -len(".golden")]
+    lines = text.split("\n")
+    if not lines or lines[0] != "# session " + name:
+        errors.append("%s: first line must be '# session %s'" % (path.name, name))
+    if len(lines) < 2 or not lines[1].startswith("start: <ORCHESTRATOR> "):
+        errors.append("%s: second line must be the normalized start: command" % path.name)
+    for n, l in enumerate(lines, 1):
+        if "TIMEOUT" in l or "NOT created" in l or "Traceback" in l:
+            errors.append("%s:%d: recorded failure: %s" % (path.name, n, l.strip()))
+        if "/tmp/" in l or "/nix/store/" in l or "/workspace/" in l or "/home/" in l:
+            errors.append("%s:%d: un-normalized path: %s" % (path.name, n, l.strip()))
+    tail = [l for l in lines if l]
+    if not tail or tail[-1] not in ("after-exit: control socket removed",
+                                   "after-exit: control socket still present"):
+        errors.append("%s: must end with the after-exit control socket line" % path.name)
+    if "after-exit:" not in lines:
+        errors.append("%s: missing after-exit section" % path.name)
+
+
+def lint():
+    errors = []
+    sessions = {p.name[: -len(".session")]: p for p in SESSIONS.glob("*.session")}
+    goldens = {p.name[: -len(".golden")]: p for p in GOLDEN.glob("*.golden")}
+    for extra in sorted(set(p.name for p in SESSIONS.iterdir()) - set(p.name for p in sessions.values())):
+        errors.append("sessions/%s: not a .session file" % extra)
+    for extra in sorted(set(p.name for p in GOLDEN.iterdir()) - set(p.name for p in goldens.values())):
+        errors.append("golden/%s: not a .golden file" % extra)
+    for name in sorted(set(sessions) | set(goldens)):
+        if not NAME_RE.match(name):
+            errors.append("%s: name must look like NN-lower-case-words" % name)
+        if name not in goldens:
+            errors.append("%s: session has no golden" % name)
+        if name not in sessions:
+            errors.append("%s: golden has no session" % name)
+    for name in sorted(sessions):
+        lint_session(sessions[name], errors)
+    for name in sorted(goldens):
+        lint_golden(goldens[name], errors)
+    for e in errors:
+        log("lint: " + e)
+    if errors:
+        log("lint: %d problem(s)" % len(errors))
+        return 1
+    log("lint: %d sessions and %d goldens well-formed" % (len(sessions), len(goldens)))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--orchestrator", required=True, type=Path)
+    ap.add_argument("--orchestrator", type=Path)
+    ap.add_argument("--lint", action="store_true")
     ap.add_argument("--fake-rt", type=Path, default=HERE / "build" / "fake_rt")
     ap.add_argument("--shm-dump", type=Path, default=HERE / "build" / "shm_dump")
     ap.add_argument("--shim", type=Path, default=HERE / "build" / "rt_priv_shim.so")
@@ -639,6 +874,10 @@ def main():
     ap.add_argument("--out", type=Path)
     ap.add_argument("--keep-work", action="store_true")
     opts = ap.parse_args()
+    if opts.lint:
+        return lint()
+    if opts.orchestrator is None:
+        ap.error("--orchestrator is required unless --lint is given")
     opts.orchestrator = opts.orchestrator.resolve()
     opts.fake_rt = opts.fake_rt.resolve()
     sessions = sorted(SESSIONS.glob("*.session"))

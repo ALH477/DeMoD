@@ -7,6 +7,7 @@
 #   make update ORCHESTRATOR=path/to/demod-orchestrator   regenerate golden/
 #   make check  ORCHESTRATOR=path/to/demod-orchestrator   verify golden/
 #   make determinism ORCHESTRATOR=... [RUNS=3]            capture RUNS times
+#   make lint                                               check sessions and goldens are well-formed (no orchestrator needed)
 #
 # ORCHESTRATOR must be the Haskell demod-orchestrator (e.g. the result of
 # "nix build .#demod-orchestrator" at the repository root).
@@ -17,7 +18,7 @@ ORCHESTRATOR ?=
 RUNS ?= 3
 BUILD = build
 
-.PHONY: all update check determinism clean need-orchestrator
+.PHONY: all update check determinism lint clean need-orchestrator
 
 all: $(BUILD)/fake_rt $(BUILD)/shm_dump $(BUILD)/rt_priv_shim.so
 
@@ -41,6 +42,9 @@ update: all need-orchestrator
 
 check: all need-orchestrator
 	./capture.py --orchestrator "$(ORCHESTRATOR)" --check
+
+lint:
+	./capture.py --lint
 
 determinism: all need-orchestrator
 	./capture.py --orchestrator "$(ORCHESTRATOR)" --runs $(RUNS)

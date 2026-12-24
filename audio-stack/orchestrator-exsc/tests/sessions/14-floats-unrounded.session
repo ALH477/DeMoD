@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Fixed floats, recorded unrounded: exact aeson number formatting in control
+# replies and list_slots, and the float32 values (%.9g) in the snapshot and
+# the command ring. No normalize-timing-counters here, and no pitch input, so
+# no float in this session is rounded. The only timing-dependent field, the
+# snapshot publish sequence, is replaced by the directive below.
+normalize-snapshot-sequence
+arg --rt-core 2
+wait-running
+connect c
+send c {"v":1,"id":"bpm440","op":"set_bpm","bpm":440}
+send c {"v":1,"id":"bpm440.0","op":"set_bpm","bpm":440.0}
+send c {"v":1,"id":"bpm440.5","op":"set_bpm","bpm":440.5}
+send c {"v":1,"id":"bpm0.1","op":"set_bpm","bpm":0.1}
+send c {"v":1,"id":"bpm1e-7","op":"set_bpm","bpm":1e-7}
+send c {"v":1,"id":"bpm1e-5","op":"set_bpm","bpm":1e-5}
+send c {"v":1,"id":"bpm0.0001","op":"set_bpm","bpm":0.0001}
+send c {"v":1,"id":"bpmbig","op":"set_bpm","bpm":123456789.125}
+send c {"v":1,"id":"bpm1e21","op":"set_bpm","bpm":1e21}
+send c {"v":1,"id":"bpm1e20","op":"set_bpm","bpm":1e20}
+send c {"v":1,"id":"bpmexp","op":"set_bpm","bpm":1.5E3}
+send c {"v":1,"id":"bpmnegexp","op":"set_bpm","bpm":4.4e+2}
+send c {"v":1,"id":"p0","op":"set_param","slot":0,"idx":0,"value":440}
+send c {"v":1,"id":"p1","op":"set_param","slot":0,"idx":1,"value":440.5}
+send c {"v":1,"id":"p2","op":"set_param","slot":0,"idx":2,"value":0.1}
+send c {"v":1,"id":"p3","op":"set_param","slot":0,"idx":3,"value":1e-7}
+send c {"v":1,"id":"p4","op":"set_param","slot":0,"idx":4,"value":123456789.125}
+send c {"v":1,"id":"p5","op":"set_param","slot":0,"idx":5,"value":-0.1}
+send c {"v":1,"id":"p6","op":"set_param","slot":0,"idx":6,"value":-440.5}
+send c {"v":1,"id":"p7","op":"set_param","slot":0,"idx":7,"value":-1e-7}
+send c {"v":1,"id":"p8","op":"set_param","slot":0,"idx":8,"value":0.1234567890123456789}
+send c {"v":1,"id":"p9","op":"set_param","slot":0,"idx":9,"value":16777217}
+send c {"v":1,"id":"p10","op":"set_param","slot":0,"idx":10,"value":1e21}
+send c {"v":1,"id":"p11","op":"set_param","slot":0,"idx":11,"value":0.30000000000000004}
+send c {"v":1,"id":"p12","op":"set_param","slot":0,"idx":12,"value":-0.0}
+send c {"v":1,"id":"p13","op":"set_param","slot":0,"idx":13,"value":3.141592653589793}
+send c {"v":1,"id":"p14","op":"set_param","slot":0,"idx":14,"value":1.0e-3}
+send c {"v":1,"id":"p15","op":"set_param","slot":0,"idx":15,"value":2.5e-8}
+send c {"v":1,"id":"g","op":"set_gain","gain":0.1}
+send c {"v":1,"id":"g2","op":"set_gain","gain":1e-7}
+send c {"v":1,"id":"sg","op":"synth.gain","value":0.1}
+send c {"v":1,"id":"sg2","op":"synth.gain","value":1e-7}
+send c {"v":1,"id":"slotg","op":"set_slot_gain","slot":2,"gain":0.1}
+send c {"v":1,"id":"slotg2","op":"set_slot_gain","slot":3,"gain":123456789.125}
+send c {"v":1,"id":"slotg3","op":"set_slot_gain","slot":4,"gain":-0.25}
+send c {"v":1,"id":"pan","op":"set_slot_pan","slot":2,"pan":-0.5}
+send c {"v":1,"id":"pan2","op":"set_slot_pan","slot":4,"pan":-1e-7}
+send c {"v":1,"id":"pan3","op":"set_slot_pan","slot":5,"pan":0.1}
+send c {"v":1,"id":"pan4","op":"set_slot_pan","slot":6,"pan":-0.0}
+send c {"v":1,"id":"slots","op":"list_slots"}
+sleep 100
+dump cmd cmd-raw snapshot
+rt-cmds
+close c

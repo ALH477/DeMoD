@@ -4,7 +4,7 @@ control socket: created
 wait-running: ok
 dump mkt:
   marketplace /demod-mkt-shm: size=65536 mode=0660 generation=<GEN> payload_type=6 payload_len=236
-    payload={"bridgeUrl":"http://127.0.0.1:<PORT>","catalog":[],"library":{"effects":[]},"manifest":null,"mode":"offline","offline":{"localEffectsOnly":true,"reason":"<REASON>"},"v":1}
+    payload={"bridgeUrl":"http://127.0.0.1:<PORT>","catalog":[],"library":{"effects":[]},"manifest":null,"mode":"offline","offline":{"localEffectsOnly":true,"reason":"Network.Socket.connect: <socket: <FD>>: does not exist (Connection refused)"},"v":1}
 log:
   [orchestrator] DeMoD Orchestrator starting
   [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins

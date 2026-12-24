@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
 # Basic control-socket session: socket mode, health, ping, tempo, parameters,
 # slots, synth, FX load/unload, and the command ring / snapshot side effects.
+# The snapshot publish sequence depends on how the router 10 ms ticks line up
+# with the updates, so it is replaced with <SEQ> in this session.
+normalize-snapshot-sequence
 arg --rt-core 2
 setup-marker present
 faust a.so

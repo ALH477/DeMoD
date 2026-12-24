@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
 # Error paths and JSON edge cases: exact aeson parse-error text, envelope
 # rules, id echoing, argument validation and range checks.
+# The snapshot publish sequence depends on how the router 10 ms ticks line up
+# with the updates, so it is replaced with <SEQ> in this session.
+normalize-snapshot-sequence
 arg --rt-core 2
 wait-running
 connect c

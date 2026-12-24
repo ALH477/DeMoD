@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
 # Multiple clients: per-connection framing, several connections at once,
 # pipelined requests without waiting for replies, and a client that goes away.
+# The snapshot publish sequence depends on how the router 10 ms ticks line up
+# with the updates, so it is replaced with <SEQ> in this session.
+normalize-snapshot-sequence
 arg --rt-core 2
 wait-running
 connect a
