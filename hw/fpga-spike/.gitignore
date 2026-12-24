@@ -2,3 +2,5 @@
 # SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
 build/
 *.f64
+__pycache__/
+*.pyc
