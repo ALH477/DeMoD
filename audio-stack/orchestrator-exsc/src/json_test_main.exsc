@@ -1,0 +1,213 @@
+// audio-stack/orchestrator-exsc/src/json_test_main.exsc
+// Host-less stdin/stdout test entry for the Exsecutor JSON codec.
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Derives only ambitus (stdin/stdout) from Mundus so the freestanding x86-64
+// fasmg build uses only read, write and exit_group.
+//
+// Line protocol on stdin:
+//   R <json>\n   parse <json> and re-encode -> "OK <encoded>\n" or "ERR parse: <msg>\n"
+//   F\n          encode built-in f64 test table via json_new_f64 -> "OK [...]\n"
+//   B\n          test object builder (sorting + first-wins + lookup) -> "OK {...}\n"
+//   D <n>\n      parse n nested arrays [[...]] -> "OK <n>\n" or "ERR parse: <msg>\n"
+
+functio jt_emit_out(s: Scriptor, a: &mutabilis JsonArena) -> mensura {
+    mutabilis w: mensura = s.scribe("OK ");
+    firma n: mensura = (*a).out_len;
+    per i in 0..n {
+        w = w + s.scribe_octeto((*a).out_buf[i]);
+    }
+    w = w + s.scribe_octeto(10);
+    redde w;
+}
+
+functio jt_emit_err(s: Scriptor, a: &mutabilis JsonArena) -> mensura {
+    mutabilis w: mensura = s.scribe("ERR parse: ");
+    firma n: mensura = (*a).err_len;
+    per i in 0..n {
+        w = w + s.scribe_octeto((*a).err_buf[i]);
+    }
+    w = w + s.scribe_octeto(10);
+    redde w;
+}
+
+functio jt_cmd_f64(s: Scriptor, a: &mutabilis JsonArena) -> mensura {
+    firma _r = json_reset(a);
+    firma arr: u32 = json_new_array(a);
+    firma _00 = json_array_push(a, arr, json_new_f64(a, 0.0));
+    firma _01 = json_array_push(a, arr, json_new_f64(a, -0.0));
+    firma _02 = json_array_push(a, arr, json_new_f64(a, 1.0));
+    firma _03 = json_array_push(a, arr, json_new_f64(a, -1.0));
+    firma _04 = json_array_push(a, arr, json_new_f64(a, 132.5));
+    firma _05 = json_array_push(a, arr, json_new_f64(a, 0.65));
+    firma _06 = json_array_push(a, arr, json_new_f64(a, -0.5));
+    firma _07 = json_array_push(a, arr, json_new_f64(a, 0.1));
+    firma _08 = json_array_push(a, arr, json_new_f64(a, 0.01));
+    firma _09 = json_array_push(a, arr, json_new_f64(a, 0.001));
+    firma _10 = json_array_push(a, arr, json_new_f64(a, 0.0001));
+    firma _11 = json_array_push(a, arr, json_new_f64(a, 1.0e-5));
+    firma _12 = json_array_push(a, arr, json_new_f64(a, 1.0e-6));
+    firma _13 = json_array_push(a, arr, json_new_f64(a, 1.0e-7));
+    firma _14 = json_array_push(a, arr, json_new_f64(a, 1.5e-7));
+    firma _15 = json_array_push(a, arr, json_new_f64(a, 1000.0));
+    firma _16 = json_array_push(a, arr, json_new_f64(a, 1000000.0));
+    firma _17 = json_array_push(a, arr, json_new_f64(a, 9999999.0));
+    firma _18 = json_array_push(a, arr, json_new_f64(a, 10000000.0));
+    firma _19 = json_array_push(a, arr, json_new_f64(a, 12345678.5));
+    firma _20 = json_array_push(a, arr, json_new_f64(a, 0.0999999));
+    firma _21 = json_array_push(a, arr, json_new_f64(a, 1.23456789));
+    firma _22 = json_array_push(a, arr, json_new_f64(a, 1.0e20));
+    firma _e = json_encode(a, arr);
+    redde jt_emit_out(s, a);
+}
+
+functio jt_cmd_builder(s: Scriptor, a: &mutabilis JsonArena) -> mensura {
+    firma _r = json_reset(a);
+    firma obj: u32 = json_new_object(a);
+    // Insert keys out of order: "v", "ok", "id", "data", plus duplicate "v".
+    firma kv_off: u32 = (*a).str_len sicut u32;
+    firma _kv = json_str_push(a, 118); // "v"
+    firma kok_off: u32 = (*a).str_len sicut u32;
+    firma _kok = json_str_push(a, 111) + json_str_push(a, 107); // "ok"
+    firma kid_off: u32 = (*a).str_len sicut u32;
+    firma _kid = json_str_push(a, 105) + json_str_push(a, 100); // "id"
+    firma kdata_off: u32 = (*a).str_len sicut u32;
+    firma _kd = json_str_push(a, 100) + json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 97); // "data"
+
+    firma _i1 = json_object_insert(a, obj, kv_off, 1, json_new_i64(a, 1));
+    firma _i2 = json_object_insert(a, obj, kok_off, 2, json_new_bool(a, 1));
+    firma _i3 = json_object_insert(a, obj, kid_off, 2, json_new_null(a));
+    firma _i4 = json_object_insert(a, obj, kdata_off, 4, json_new_f64(a, 132.5));
+    // Duplicate "v": first-wins must keep 1, not 99.
+    firma _i5 = json_object_insert(a, obj, kv_off, 1, json_new_i64(a, 99));
+
+    // Verify lookup finds "data".
+    firma found: u32 = json_object_get(a, obj, kdata_off, 4);
+    si found eq JSON_NONE {
+        redde s.scribe("ERR lookup failed\n");
+    }
+    firma _e = json_encode(a, obj);
+    redde jt_emit_out(s, a);
+}
+
+functio jt_cmd_depth(s: Scriptor, a: &mutabilis JsonArena, depth_n: mensura) -> mensura {
+    firma _r = json_reset(a);
+    si depth_n * 2 gt JSON_MAX_INP {
+        redde s.scribe("ERR depth too large for buffer\n");
+    }
+    per i in 0..depth_n {
+        (*a).inp[i] = 91;
+    }
+    per i in 0..depth_n {
+        (*a).inp[depth_n + i] = 93;
+    }
+    (*a).inp_len = depth_n * 2;
+    firma root: u32 = json_parse(a);
+    si root eq JSON_NONE {
+        redde jt_emit_err(s, a);
+    }
+    firma _e = json_encode(a, root);
+    redde jt_emit_out(s, a);
+}
+
+publica functio initium(m: Mundus) -> u8 {
+    firma a = m.ambitus();
+    sub ambitus = a;
+    firma l = Lector.ab_introitu(a);
+    firma s = Scriptor.ad_exitum(a);
+
+    mutabilis arena: JsonArena = JsonArena {
+        inp: [0; 16384],
+        inp_len: 0,
+        pos: 0,
+        str_buf: [0; 32768],
+        str_len: 0,
+        node_kind: [0; 2048],
+        node_a: [0; 2048],
+        node_b: [0; 2048],
+        node_sign: [0; 2048],
+        node_exp: [0; 2048],
+        node_count: 0,
+        elem_val: [0; 2048],
+        elem_next: [0; 2048],
+        elem_count: 0,
+        mem_key_off: [0; 2048],
+        mem_key_len: [0; 2048],
+        mem_val: [0; 2048],
+        mem_next: [0; 2048],
+        mem_count: 0,
+        out_buf: [0; 32768],
+        out_len: 0,
+        err_buf: [0; 256],
+        err_len: 0,
+        has_err: 0,
+        depth: 0
+    };
+
+    mutabilis loop_on: u8 = 1;
+    dum loop_on eq 1 terminus 65536 {
+        firma cmd_raw: u16 = l.lege_octeto();
+        si cmd_raw ge 256 { rumpe; }
+        firma cmd: u8 = cmd_raw sicut u8;
+
+        si cmd eq 10 { perge; }
+
+        // Read rest of line into arena.inp (strip one optional leading space).
+        firma _r = json_reset(arena);
+        mutabilis first_char: u8 = 1;
+        mutabilis len: mensura = 0;
+        dum loop_on eq 1 terminus 16384 {
+            firma ch: u16 = l.lege_octeto();
+            si ch ge 256 { rumpe; }
+            si ch eq 10 { rumpe; }
+            si first_char ne 0 {
+                first_char = 0;
+                si ch eq 32 { perge; }
+            }
+            si len lt JSON_MAX_INP {
+                arena.inp[len] = ch sicut u8;
+                len = len + 1;
+            }
+        }
+        arena.inp_len = len;
+
+        si cmd eq 82 {
+            // 'R': parse + re-encode
+            firma root: u32 = json_parse(arena);
+            si root eq JSON_NONE {
+                firma _w = jt_emit_err(s, arena);
+            } aliter {
+                firma _e = json_encode(arena, root);
+                firma _w = jt_emit_out(s, arena);
+            }
+            perge;
+        }
+        si cmd eq 70 {
+            // 'F': f64 encoding table
+            firma _w = jt_cmd_f64(s, arena);
+            perge;
+        }
+        si cmd eq 66 {
+            // 'B': builder test
+            firma _w = jt_cmd_builder(s, arena);
+            perge;
+        }
+        si cmd eq 68 {
+            // 'D': depth test
+            mutabilis dn: mensura = 0;
+            per i in 0..len {
+                firma d: u8 = arena.inp[i];
+                si d ge 48 et d le 57 {
+                    dn = dn * 10 + ((d - 48) sicut mensura);
+                }
+            }
+            firma _w = jt_cmd_depth(s, arena, dn);
+            perge;
+        }
+        firma _u = s.scribe("ERR unknown command\n");
+    }
+
+    redde 0;
+}

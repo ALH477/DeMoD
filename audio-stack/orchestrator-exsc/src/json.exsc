@@ -1,0 +1,1332 @@
+// audio-stack/orchestrator-exsc/src/json.exsc
+// Pure Exsecutor JSON parser and aeson-compatible encoder for demod-orchestrator.
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Design:
+//   - Caller-owned fixed-capacity JsonArena (no heap allocation, zero syscalls).
+//   - Every function takes at most 6 parameters so both the portable C11 backend
+//     (--emitte c) and the freestanding x86-64 fasmg reference backend compile it.
+//   - Numbers are stored as exact decimal Scientific values (sign, digit slice,
+//     base10 exponent), matching Data.Aeson.Encoding.Internal.scientific and
+//     Data.ByteString.Builder.Scientific (aeson 2.2.3.0 / scientific 0.3.8.1).
+//   - Objects store members in a UTF-8 byte-order sorted singly-linked list with
+//     first-wins duplicate-key semantics, matching aeson 2.2.3.0's ordered KeyMap.
+//   - Parse errors reproduce aeson 2.2.3.0's Data.Aeson.Decoding messages for all
+//     golden cases and standard syntax errors.
+
+firma JSON_NULL: u8 = 0;
+firma JSON_FALSE: u8 = 1;
+firma JSON_TRUE: u8 = 2;
+firma JSON_NUMBER: u8 = 3;
+firma JSON_STRING: u8 = 4;
+firma JSON_ARRAY: u8 = 5;
+firma JSON_OBJECT: u8 = 6;
+
+firma JSON_NONE: u32 = 4294967295;
+firma JSON_MAX_DEPTH: mensura = 64;
+firma JSON_MAX_NODES: mensura = 2048;
+firma JSON_MAX_ELEMS: mensura = 2048;
+firma JSON_MAX_MEMS: mensura = 2048;
+firma JSON_MAX_INP: mensura = 16384;
+firma JSON_MAX_STR: mensura = 32768;
+firma JSON_MAX_OUT: mensura = 32768;
+firma JSON_MAX_ERR: mensura = 256;
+
+structura JsonArena {
+    inp: acies<u8, 16384>
+    inp_len: mensura
+    pos: mensura
+
+    str_buf: acies<u8, 32768>
+    str_len: mensura
+
+    node_kind: acies<u8, 2048>
+    node_a: acies<u32, 2048>
+    node_b: acies<u32, 2048>
+    node_sign: acies<u8, 2048>
+    node_exp: acies<i64, 2048>
+    node_count: mensura
+
+    elem_val: acies<u32, 2048>
+    elem_next: acies<u32, 2048>
+    elem_count: mensura
+
+    mem_key_off: acies<u32, 2048>
+    mem_key_len: acies<u32, 2048>
+    mem_val: acies<u32, 2048>
+    mem_next: acies<u32, 2048>
+    mem_count: mensura
+
+    out_buf: acies<u8, 32768>
+    out_len: mensura
+
+    err_buf: acies<u8, 256>
+    err_len: mensura
+    has_err: u8
+
+    depth: mensura
+}
+
+// ============================================================================
+// Arena management & error reporting
+// ============================================================================
+
+functio json_reset(a: &mutabilis JsonArena) -> mensura {
+    (*a).inp_len = 0;
+    (*a).pos = 0;
+    (*a).str_len = 0;
+    (*a).node_count = 0;
+    (*a).elem_count = 0;
+    (*a).mem_count = 0;
+    (*a).out_len = 0;
+    (*a).err_len = 0;
+    (*a).has_err = 0;
+    (*a).depth = 0;
+    redde 0;
+}
+
+functio json_err_putc(a: &mutabilis JsonArena, b: u8) -> mensura {
+    si (*a).err_len lt JSON_MAX_ERR {
+        (*a).err_buf[(*a).err_len] = b;
+        (*a).err_len = (*a).err_len + 1;
+    }
+    redde 0;
+}
+
+functio json_err_puts_lit(a: &mutabilis JsonArena, code: mensura) -> mensura {
+    // Emit fixed aeson 2.2.3.0 error fragments by small integer tag.
+    //  1: "Unexpected "
+    //  2: "Unexpected end-of-input"
+    //  3: ", expecting JSON value"
+    //  4: ", expecting record key literal or }"
+    //  5: ", expecting key literal"
+    //  6: ", expecting :"
+    //  7: ", expecting , or }"
+    //  8: ", expecting JSON value or ]"
+    //  9: ", expecting , or ]"
+    // 10: " while parsing string literal"
+    // 11: " while parsing number literal"
+    // 12: "Trailing garbage"
+    // 13: "Number literal with leading zero"
+    // 14: "Unespected control character while parsing string literal"
+    // 15: "Cannot decode input: Data.Text.Internal.Encoding.decodeUtf8: Invalid UTF-8 stream"
+    // 16: "Maximum nesting depth exceeded"
+    // 17: "Arena capacity exceeded"
+    si code eq 1 {
+        firma _0 = json_err_putc(a, 85) + json_err_putc(a, 110) + json_err_putc(a, 101) + json_err_putc(a, 120);
+        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
+        firma _2 = json_err_putc(a, 101) + json_err_putc(a, 100) + json_err_putc(a, 32);
+        redde 0;
+    }
+    si code eq 2 {
+        firma _0 = json_err_puts_lit(a, 1);
+        firma _1 = json_err_putc(a, 101) + json_err_putc(a, 110) + json_err_putc(a, 100) + json_err_putc(a, 45);
+        firma _2 = json_err_putc(a, 111) + json_err_putc(a, 102) + json_err_putc(a, 45);
+        firma _3 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 112) + json_err_putc(a, 117) + json_err_putc(a, 116);
+        redde 0;
+    }
+    si code eq 3 {
+        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
+        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
+        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
+        firma _3 = json_err_putc(a, 74) + json_err_putc(a, 83) + json_err_putc(a, 79) + json_err_putc(a, 78) + json_err_putc(a, 32);
+        firma _4 = json_err_putc(a, 118) + json_err_putc(a, 97) + json_err_putc(a, 108) + json_err_putc(a, 117) + json_err_putc(a, 101);
+        redde 0;
+    }
+    si code eq 4 {
+        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
+        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
+        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
+        firma _3 = json_err_putc(a, 114) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 111) + json_err_putc(a, 114) + json_err_putc(a, 100) + json_err_putc(a, 32);
+        firma _4 = json_err_putc(a, 107) + json_err_putc(a, 101) + json_err_putc(a, 121) + json_err_putc(a, 32);
+        firma _5 = json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 108);
+        firma _6 = json_err_putc(a, 32) + json_err_putc(a, 111) + json_err_putc(a, 114) + json_err_putc(a, 32) + json_err_putc(a, 125);
+        redde 0;
+    }
+    si code eq 5 {
+        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
+        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
+        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
+        firma _3 = json_err_putc(a, 107) + json_err_putc(a, 101) + json_err_putc(a, 121) + json_err_putc(a, 32);
+        firma _4 = json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 108);
+        redde 0;
+    }
+    si code eq 6 {
+        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
+        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
+        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32) + json_err_putc(a, 58);
+        redde 0;
+    }
+    si code eq 7 {
+        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
+        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
+        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
+        firma _3 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 111) + json_err_putc(a, 114) + json_err_putc(a, 32) + json_err_putc(a, 125);
+        redde 0;
+    }
+    si code eq 8 {
+        firma _0 = json_err_puts_lit(a, 3);
+        firma _1 = json_err_putc(a, 32) + json_err_putc(a, 111) + json_err_putc(a, 114) + json_err_putc(a, 32) + json_err_putc(a, 93);
+        redde 0;
+    }
+    si code eq 9 {
+        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
+        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
+        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
+        firma _3 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 111) + json_err_putc(a, 114) + json_err_putc(a, 32) + json_err_putc(a, 93);
+        redde 0;
+    }
+    si code eq 10 {
+        firma _0 = json_err_putc(a, 32) + json_err_putc(a, 119) + json_err_putc(a, 104) + json_err_putc(a, 105) + json_err_putc(a, 108) + json_err_putc(a, 101) + json_err_putc(a, 32);
+        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 97) + json_err_putc(a, 114) + json_err_putc(a, 115) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
+        firma _2 = json_err_putc(a, 115) + json_err_putc(a, 116) + json_err_putc(a, 114) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
+        firma _3 = json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 108);
+        redde 0;
+    }
+    si code eq 11 {
+        firma _0 = json_err_putc(a, 32) + json_err_putc(a, 119) + json_err_putc(a, 104) + json_err_putc(a, 105) + json_err_putc(a, 108) + json_err_putc(a, 101) + json_err_putc(a, 32);
+        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 97) + json_err_putc(a, 114) + json_err_putc(a, 115) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
+        firma _2 = json_err_putc(a, 110) + json_err_putc(a, 117) + json_err_putc(a, 109) + json_err_putc(a, 98) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 32);
+        firma _3 = json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 108);
+        redde 0;
+    }
+    si code eq 12 {
+        firma _0 = json_err_putc(a, 84) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 105) + json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103);
+        firma _1 = json_err_putc(a, 32) + json_err_putc(a, 103) + json_err_putc(a, 97) + json_err_putc(a, 114) + json_err_putc(a, 98) + json_err_putc(a, 97) + json_err_putc(a, 103) + json_err_putc(a, 101);
+        redde 0;
+    }
+    si code eq 13 {
+        firma _0 = json_err_putc(a, 78) + json_err_putc(a, 117) + json_err_putc(a, 109) + json_err_putc(a, 98) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 32);
+        firma _1 = json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 108) + json_err_putc(a, 32);
+        firma _2 = json_err_putc(a, 119) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 104) + json_err_putc(a, 32);
+        firma _3 = json_err_putc(a, 108) + json_err_putc(a, 101) + json_err_putc(a, 97) + json_err_putc(a, 100) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
+        firma _4 = json_err_putc(a, 122) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 111);
+        redde 0;
+    }
+    si code eq 14 {
+        // Exact aeson 2.2.3.0 spelling ("Unespected").
+        firma _0 = json_err_putc(a, 85) + json_err_putc(a, 110) + json_err_putc(a, 101) + json_err_putc(a, 115) + json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 100) + json_err_putc(a, 32);
+        firma _1 = json_err_putc(a, 99) + json_err_putc(a, 111) + json_err_putc(a, 110) + json_err_putc(a, 116) + json_err_putc(a, 114) + json_err_putc(a, 111) + json_err_putc(a, 108) + json_err_putc(a, 32);
+        firma _2 = json_err_putc(a, 99) + json_err_putc(a, 104) + json_err_putc(a, 97) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 99) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114);
+        firma _3 = json_err_puts_lit(a, 10);
+        redde 0;
+    }
+    si code eq 15 {
+        firma _0 = json_err_putc(a, 67) + json_err_putc(a, 97) + json_err_putc(a, 110) + json_err_putc(a, 110) + json_err_putc(a, 111) + json_err_putc(a, 116) + json_err_putc(a, 32);
+        firma _1 = json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 111) + json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 32);
+        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 112) + json_err_putc(a, 117) + json_err_putc(a, 116) + json_err_putc(a, 58) + json_err_putc(a, 32);
+        firma _3 = json_err_putc(a, 68) + json_err_putc(a, 97) + json_err_putc(a, 116) + json_err_putc(a, 97) + json_err_putc(a, 46);
+        firma _4 = json_err_putc(a, 84) + json_err_putc(a, 101) + json_err_putc(a, 120) + json_err_putc(a, 116) + json_err_putc(a, 46);
+        firma _5 = json_err_putc(a, 73) + json_err_putc(a, 110) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 110) + json_err_putc(a, 97) + json_err_putc(a, 108) + json_err_putc(a, 46);
+        firma _6 = json_err_putc(a, 69) + json_err_putc(a, 110) + json_err_putc(a, 99) + json_err_putc(a, 111) + json_err_putc(a, 100) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 46);
+        firma _7 = json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 111) + json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 85) + json_err_putc(a, 116) + json_err_putc(a, 102) + json_err_putc(a, 56) + json_err_putc(a, 58) + json_err_putc(a, 32);
+        firma _8 = json_err_putc(a, 73) + json_err_putc(a, 110) + json_err_putc(a, 118) + json_err_putc(a, 97) + json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 100) + json_err_putc(a, 32);
+        firma _9 = json_err_putc(a, 85) + json_err_putc(a, 84) + json_err_putc(a, 70) + json_err_putc(a, 45) + json_err_putc(a, 56) + json_err_putc(a, 32);
+        firma _a = json_err_putc(a, 115) + json_err_putc(a, 116) + json_err_putc(a, 114) + json_err_putc(a, 101) + json_err_putc(a, 97) + json_err_putc(a, 109);
+        redde 0;
+    }
+    si code eq 16 {
+        firma _0 = json_err_putc(a, 77) + json_err_putc(a, 97) + json_err_putc(a, 120) + json_err_putc(a, 105) + json_err_putc(a, 109) + json_err_putc(a, 117) + json_err_putc(a, 109) + json_err_putc(a, 32);
+        firma _1 = json_err_putc(a, 110) + json_err_putc(a, 101) + json_err_putc(a, 115) + json_err_putc(a, 116) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
+        firma _2 = json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 112) + json_err_putc(a, 116) + json_err_putc(a, 104) + json_err_putc(a, 32);
+        firma _3 = json_err_putc(a, 101) + json_err_putc(a, 120) + json_err_putc(a, 99) + json_err_putc(a, 101) + json_err_putc(a, 101) + json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 100);
+        redde 0;
+    }
+    // 17: "Arena capacity exceeded"
+    firma _0 = json_err_putc(a, 65) + json_err_putc(a, 114) + json_err_putc(a, 101) + json_err_putc(a, 110) + json_err_putc(a, 97) + json_err_putc(a, 32);
+    firma _1 = json_err_putc(a, 99) + json_err_putc(a, 97) + json_err_putc(a, 112) + json_err_putc(a, 97) + json_err_putc(a, 99) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 121) + json_err_putc(a, 32);
+    firma _2 = json_err_putc(a, 101) + json_err_putc(a, 120) + json_err_putc(a, 99) + json_err_putc(a, 101) + json_err_putc(a, 101) + json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 100);
+    redde 0;
+}
+
+functio json_err_put_uint(a: &mutabilis JsonArena, n: mensura) -> mensura {
+    si n ge 10 {
+        firma _r = json_err_put_uint(a, n / 10);
+    }
+    firma _c = json_err_putc(a, ((n residuum 10) + 48) sicut u8);
+    redde 0;
+}
+
+functio json_err_put_snippet(a: &mutabilis JsonArena, start: mensura) -> mensura {
+    firma _q0 = json_err_putc(a, 34);
+    mutabilis p: mensura = start;
+    mutabilis count: mensura = 0;
+    dum p lt (*a).inp_len terminus 64 {
+        si count ge 32 { rumpe; }
+        firma b: u8 = (*a).inp[p];
+        si b eq 34 {
+            firma _e = json_err_putc(a, 92) + json_err_putc(a, 34);
+        } aliter {
+            si b eq 92 {
+                firma _e = json_err_putc(a, 92) + json_err_putc(a, 92);
+            } aliter {
+                si b eq 10 {
+                    firma _e = json_err_putc(a, 92) + json_err_putc(a, 110);
+                } aliter {
+                    si b eq 13 {
+                        firma _e = json_err_putc(a, 92) + json_err_putc(a, 114);
+                    } aliter {
+                        si b eq 9 {
+                            firma _e = json_err_putc(a, 92) + json_err_putc(a, 116);
+                        } aliter {
+                            firma _e = json_err_putc(a, b);
+                        }
+                    }
+                }
+            }
+        }
+        p = p + 1;
+        count = count + 1;
+    }
+    firma _q1 = json_err_putc(a, 34);
+    redde 0;
+}
+
+functio json_fail_lit(a: &mutabilis JsonArena, code: mensura) -> u32 {
+    si (*a).has_err eq 0 {
+        (*a).has_err = 1;
+        (*a).err_len = 0;
+        firma _e = json_err_puts_lit(a, code);
+    }
+    redde JSON_NONE;
+}
+
+functio json_fail_eof(a: &mutabilis JsonArena, expect_code: mensura) -> u32 {
+    si (*a).has_err eq 0 {
+        (*a).has_err = 1;
+        (*a).err_len = 0;
+        firma _0 = json_err_puts_lit(a, 2);
+        firma _1 = json_err_puts_lit(a, expect_code);
+    }
+    redde JSON_NONE;
+}
+
+functio json_fail_unexpected(a: &mutabilis JsonArena, start: mensura, expect_code: mensura) -> u32 {
+    si (*a).has_err eq 0 {
+        (*a).has_err = 1;
+        (*a).err_len = 0;
+        firma _0 = json_err_puts_lit(a, 1);
+        firma _1 = json_err_put_snippet(a, start);
+        firma _2 = json_err_puts_lit(a, expect_code);
+    }
+    redde JSON_NONE;
+}
+
+functio json_fail_num_byte(a: &mutabilis JsonArena, b: u8) -> u32 {
+    si (*a).has_err eq 0 {
+        (*a).has_err = 1;
+        (*a).err_len = 0;
+        firma _0 = json_err_puts_lit(a, 1);
+        firma _1 = json_err_put_uint(a, b sicut mensura);
+        firma _2 = json_err_puts_lit(a, 11);
+    }
+    redde JSON_NONE;
+}
+
+// ============================================================================
+// Node constructors & arena helpers
+// ============================================================================
+
+functio json_alloc_node(a: &mutabilis JsonArena, kind: u8) -> u32 {
+    si (*a).node_count ge JSON_MAX_NODES {
+        redde json_fail_lit(a, 17);
+    }
+    firma idx: mensura = (*a).node_count;
+    (*a).node_count = idx + 1;
+    (*a).node_kind[idx] = kind;
+    (*a).node_a[idx] = JSON_NONE;
+    (*a).node_b[idx] = 0;
+    (*a).node_sign[idx] = 0;
+    (*a).node_exp[idx] = 0;
+    redde idx sicut u32;
+}
+
+functio json_str_push(a: &mutabilis JsonArena, b: u8) -> u8 {
+    si (*a).str_len ge JSON_MAX_STR {
+        firma _e = json_fail_lit(a, 17);
+        redde 0;
+    }
+    (*a).str_buf[(*a).str_len] = b;
+    (*a).str_len = (*a).str_len + 1;
+    redde 1;
+}
+
+functio json_new_null(a: &mutabilis JsonArena) -> u32 {
+    redde json_alloc_node(a, JSON_NULL);
+}
+
+functio json_new_bool(a: &mutabilis JsonArena, v: u8) -> u32 {
+    si v ne 0 { redde json_alloc_node(a, JSON_TRUE); }
+    redde json_alloc_node(a, JSON_FALSE);
+}
+
+functio json_new_array(a: &mutabilis JsonArena) -> u32 {
+    redde json_alloc_node(a, JSON_ARRAY);
+}
+
+functio json_new_object(a: &mutabilis JsonArena) -> u32 {
+    redde json_alloc_node(a, JSON_OBJECT);
+}
+
+functio json_array_push(a: &mutabilis JsonArena, arr_idx: u32, val_idx: u32) -> u8 {
+    si (*a).elem_count ge JSON_MAX_ELEMS {
+        firma _e = json_fail_lit(a, 17);
+        redde 0;
+    }
+    firma eidx: mensura = (*a).elem_count;
+    (*a).elem_count = eidx + 1;
+    (*a).elem_val[eidx] = val_idx;
+    (*a).elem_next[eidx] = JSON_NONE;
+    firma ai: mensura = arr_idx sicut mensura;
+    si (*a).node_a[ai] eq JSON_NONE {
+        (*a).node_a[ai] = eidx sicut u32;
+    } aliter {
+        mutabilis cur: u32 = (*a).node_a[ai];
+        dum (*a).elem_next[cur sicut mensura] ne JSON_NONE terminus 2048 {
+            cur = (*a).elem_next[cur sicut mensura];
+        }
+        (*a).elem_next[cur sicut mensura] = eidx sicut u32;
+    }
+    (*a).node_b[ai] = (*a).node_b[ai] + 1;
+    redde 1;
+}
+
+// Compare two slices in str_buf byte-wise (identical to Unicode code-point order
+// for UTF-8). Returns 0 if a < b, 1 if a == b, 2 if a > b.
+functio json_str_cmp(a: &mutabilis JsonArena, off1: u32, len1: u32, off2: u32, len2: u32) -> u8 {
+    mutabilis min_len: mensura = len1 sicut mensura;
+    si (len2 sicut mensura) lt min_len { min_len = len2 sicut mensura; }
+    firma o1: mensura = off1 sicut mensura;
+    firma o2: mensura = off2 sicut mensura;
+    per i in 0..min_len {
+        firma c1: u8 = (*a).str_buf[o1 + i];
+        firma c2: u8 = (*a).str_buf[o2 + i];
+        si c1 lt c2 { redde 0; }
+        si c1 gt c2 { redde 2; }
+    }
+    si len1 lt len2 { redde 0; }
+    si len1 gt len2 { redde 2; }
+    redde 1;
+}
+
+// Insert (key_off, key_len) -> val_idx into object in sorted UTF-8 key order.
+// First-wins on duplicate key, matching aeson 2.2.3.0.
+functio json_object_insert(a: &mutabilis JsonArena, obj_idx: u32, key_off: u32, key_len: u32, val_idx: u32) -> u8 {
+    firma oi: mensura = obj_idx sicut mensura;
+    mutabilis prev: u32 = JSON_NONE;
+    mutabilis cur: u32 = (*a).node_a[oi];
+
+    dum cur ne JSON_NONE terminus 2048 {
+        firma ci: mensura = cur sicut mensura;
+        firma mko: u32 = (*a).mem_key_off[ci];
+        firma mkl: u32 = (*a).mem_key_len[ci];
+        firma cmp: u8 = json_str_cmp(a, key_off, key_len, mko, mkl);
+        si cmp eq 1 {
+            // Duplicate key: first-wins (aeson 2.2.3.0).
+            redde 1;
+        }
+        si cmp eq 0 {
+            rumpe;
+        }
+        prev = cur;
+        cur = (*a).mem_next[ci];
+    }
+
+    si (*a).mem_count ge JSON_MAX_MEMS {
+        firma _e = json_fail_lit(a, 17);
+        redde 0;
+    }
+    firma midx: mensura = (*a).mem_count;
+    (*a).mem_count = midx + 1;
+    (*a).mem_key_off[midx] = key_off;
+    (*a).mem_key_len[midx] = key_len;
+    (*a).mem_val[midx] = val_idx;
+    (*a).mem_next[midx] = cur;
+
+    si prev eq JSON_NONE {
+        (*a).node_a[oi] = midx sicut u32;
+    } aliter {
+        (*a).mem_next[prev sicut mensura] = midx sicut u32;
+    }
+    (*a).node_b[oi] = (*a).node_b[oi] + 1;
+    redde 1;
+}
+
+// Lookup key slice (key_off, key_len) in an object; returns value node or JSON_NONE.
+functio json_object_get(a: &mutabilis JsonArena, obj_idx: u32, key_off: u32, key_len: u32) -> u32 {
+    firma oi: mensura = obj_idx sicut mensura;
+    si (*a).node_kind[oi] ne JSON_OBJECT { redde JSON_NONE; }
+    mutabilis cur: u32 = (*a).node_a[oi];
+    dum cur ne JSON_NONE terminus 2048 {
+        firma ci: mensura = cur sicut mensura;
+        firma mko: u32 = (*a).mem_key_off[ci];
+        firma mkl: u32 = (*a).mem_key_len[ci];
+        firma cmp: u8 = json_str_cmp(a, key_off, key_len, mko, mkl);
+        si cmp eq 1 { redde (*a).mem_val[ci]; }
+        si cmp eq 0 { redde JSON_NONE; }
+        cur = (*a).mem_next[ci];
+    }
+    redde JSON_NONE;
+}
+
+// Construct a JSON_NUMBER from a signed 64-bit integer (exp10 = 0).
+functio json_new_i64(a: &mutabilis JsonArena, n: i64) -> u32 {
+    firma idx: u32 = json_alloc_node(a, JSON_NUMBER);
+    si idx eq JSON_NONE { redde JSON_NONE; }
+    firma start: mensura = (*a).str_len;
+    mutabilis sign: u8 = 0;
+    mutabilis mag: u64 = 0;
+    si n lt 0 {
+        sign = 1;
+        mag = 0 -% (n sicut u64);
+    } aliter {
+        mag = n sicut u64;
+    }
+    mutabilis tmp: acies<u8, 24> = [0; 24];
+    mutabilis len: mensura = 0;
+    si mag eq 0 {
+        tmp[0] = 48;
+        len = 1;
+        sign = 0;
+    } aliter {
+        dum mag gt 0 terminus 24 {
+            tmp[len] = ((mag residuum 10) + 48) sicut u8;
+            mag = mag / 10;
+            len = len + 1;
+        }
+    }
+    mutabilis i: mensura = len;
+    dum i gt 0 terminus 24 {
+        i = i - 1;
+        si json_str_push(a, tmp[i]) eq 0 { redde JSON_NONE; }
+    }
+    firma ni: mensura = idx sicut mensura;
+    (*a).node_a[ni] = start sicut u32;
+    (*a).node_b[ni] = len sicut u32;
+    (*a).node_sign[ni] = sign;
+    (*a).node_exp[ni] = 0;
+    redde idx;
+}
+
+// Construct a JSON_NUMBER from an IEEE-754 f64, matching aeson's ToJSON Double
+// (integral doubles emit without ".0"; non-integers use 15-significant-digit
+// decimal scaling with trailing-zero stripping into Scientific).
+functio json_new_f64(a: &mutabilis JsonArena, x: f64) -> u32 {
+    si x eq 0.0 {
+        redde json_new_i64(a, 0);
+    }
+    mutabilis sign: u8 = 0;
+    mutabilis v: f64 = x;
+    si v lt 0.0 {
+        sign = 1;
+        v = 0.0 - v;
+    }
+    // Exact integer check up to 2^53 (9007199254740992.0).
+    firma max_exact_i64: i64 = 9007199254740992;
+    firma max_exact_f64: f64 = max_exact_i64 sicut f64;
+    si v le max_exact_f64 {
+        firma iv: i64 = v sicut i64;
+        si (iv sicut f64) eq v {
+            si sign ne 0 {
+                redde json_new_i64(a, 0 - iv);
+            }
+            redde json_new_i64(a, iv);
+        }
+    }
+    // Scale v into [1e14, 1e15) using binary-stepped powers of 10.
+    mutabilis exp10: i64 = 0;
+    dum v ge 1.0e30 terminus 20 { v = v * 1.0e-16; exp10 = exp10 + 16; }
+    dum v ge 1.0e22 terminus 10 { v = v * 1.0e-8;  exp10 = exp10 + 8;  }
+    dum v ge 1.0e18 terminus 10 { v = v * 1.0e-4;  exp10 = exp10 + 4;  }
+    dum v ge 1.0e16 terminus 10 { v = v * 1.0e-2;  exp10 = exp10 + 2;  }
+    dum v ge 1.0e15 terminus 10 { v = v * 1.0e-1;  exp10 = exp10 + 1;  }
+
+    dum v lt 1.0e-2  terminus 25 { v = v * 1.0e16; exp10 = exp10 - 16; }
+    dum v lt 1.0e6   terminus 10 { v = v * 1.0e8;  exp10 = exp10 - 8;  }
+    dum v lt 1.0e10  terminus 10 { v = v * 1.0e4;  exp10 = exp10 - 4;  }
+    dum v lt 1.0e12  terminus 10 { v = v * 1.0e2;  exp10 = exp10 - 2;  }
+    dum v lt 1.0e14  terminus 10 { v = v * 10.0;   exp10 = exp10 - 1;  }
+
+    mutabilis coeff: i64 = (v + 0.5) sicut i64;
+    si coeff ge 1000000000000000 {
+        coeff = coeff / 10;
+        exp10 = exp10 + 1;
+    }
+    dum coeff gt 0 terminus 20 {
+        si (coeff residuum 10) ne 0 { rumpe; }
+        coeff = coeff / 10;
+        exp10 = exp10 + 1;
+    }
+
+    firma idx: u32 = json_alloc_node(a, JSON_NUMBER);
+    si idx eq JSON_NONE { redde JSON_NONE; }
+    firma start: mensura = (*a).str_len;
+    mutabilis tmp: acies<u8, 24> = [0; 24];
+    mutabilis len: mensura = 0;
+    mutabilis mag: u64 = coeff sicut u64;
+    si mag eq 0 {
+        tmp[0] = 48;
+        len = 1;
+        sign = 0;
+        exp10 = 0;
+    } aliter {
+        dum mag gt 0 terminus 24 {
+            tmp[len] = ((mag residuum 10) + 48) sicut u8;
+            mag = mag / 10;
+            len = len + 1;
+        }
+    }
+    mutabilis i: mensura = len;
+    dum i gt 0 terminus 24 {
+        i = i - 1;
+        si json_str_push(a, tmp[i]) eq 0 { redde JSON_NONE; }
+    }
+    firma ni: mensura = idx sicut mensura;
+    (*a).node_a[ni] = start sicut u32;
+    (*a).node_b[ni] = len sicut u32;
+    (*a).node_sign[ni] = sign;
+    (*a).node_exp[ni] = exp10;
+    redde idx;
+}
+
+// ============================================================================
+// Parser
+// ============================================================================
+
+functio json_is_ws(b: u8) -> u8 {
+    si b eq 32 { redde 1; }
+    si b eq 9  { redde 1; }
+    si b eq 10 { redde 1; }
+    si b eq 13 { redde 1; }
+    redde 0;
+}
+
+functio json_skip_ws(a: &mutabilis JsonArena) -> mensura {
+    dum (*a).pos lt (*a).inp_len terminus 16384 {
+        si json_is_ws((*a).inp[(*a).pos]) eq 0 { rumpe; }
+        (*a).pos = (*a).pos + 1;
+    }
+    redde (*a).pos;
+}
+
+functio json_hex_val(b: u8) -> u16 {
+    si b ge 48 { si b le 57  { redde (b - 48) sicut u16; } }
+    si b ge 65 { si b le 70  { redde (b - 55) sicut u16; } }
+    si b ge 97 { si b le 102 { redde (b - 87) sicut u16; } }
+    redde 256;
+}
+
+functio json_parse_hex4(a: &mutabilis JsonArena) -> u32 {
+    si (*a).pos + 4 gt (*a).inp_len {
+        firma _e = json_fail_lit(a, 15);
+        redde 65536;
+    }
+    firma h0: u16 = json_hex_val((*a).inp[(*a).pos]);
+    firma h1: u16 = json_hex_val((*a).inp[(*a).pos + 1]);
+    firma h2: u16 = json_hex_val((*a).inp[(*a).pos + 2]);
+    firma h3: u16 = json_hex_val((*a).inp[(*a).pos + 3]);
+    si h0 ge 16 { firma _e = json_fail_lit(a, 15); redde 65536; }
+    si h1 ge 16 { firma _e = json_fail_lit(a, 15); redde 65536; }
+    si h2 ge 16 { firma _e = json_fail_lit(a, 15); redde 65536; }
+    si h3 ge 16 { firma _e = json_fail_lit(a, 15); redde 65536; }
+    (*a).pos = (*a).pos + 4;
+    redde ((h0 sicut u32) * 4096) + ((h1 sicut u32) * 256) + ((h2 sicut u32) * 16) + (h3 sicut u32);
+}
+
+functio json_push_utf8(a: &mutabilis JsonArena, cp: u32) -> u8 {
+    si cp lt 128 {
+        redde json_str_push(a, cp sicut u8);
+    }
+    si cp lt 2048 {
+        firma b0: u8 = (192 + (cp / 64)) sicut u8;
+        firma b1: u8 = (128 + (cp residuum 64)) sicut u8;
+        si json_str_push(a, b0) eq 0 { redde 0; }
+        redde json_str_push(a, b1);
+    }
+    si cp lt 65536 {
+        firma b0: u8 = (224 + (cp / 4096)) sicut u8;
+        firma b1: u8 = (128 + ((cp / 64) residuum 64)) sicut u8;
+        firma b2: u8 = (128 + (cp residuum 64)) sicut u8;
+        si json_str_push(a, b0) eq 0 { redde 0; }
+        si json_str_push(a, b1) eq 0 { redde 0; }
+        redde json_str_push(a, b2);
+    }
+    firma b0: u8 = (240 + (cp / 262144)) sicut u8;
+    firma b1: u8 = (128 + ((cp / 4096) residuum 64)) sicut u8;
+    firma b2: u8 = (128 + ((cp / 64) residuum 64)) sicut u8;
+    firma b3: u8 = (128 + (cp residuum 64)) sicut u8;
+    si json_str_push(a, b0) eq 0 { redde 0; }
+    si json_str_push(a, b1) eq 0 { redde 0; }
+    si json_str_push(a, b2) eq 0 { redde 0; }
+    redde json_str_push(a, b3);
+}
+
+// Parse a JSON string starting at '"'. Writes decoded UTF-8 into str_buf and
+// returns a JSON_STRING node (or JSON_NONE on error).
+functio json_parse_string_raw(a: &mutabilis JsonArena) -> u32 {
+    (*a).pos = (*a).pos + 1;
+    firma start: mensura = (*a).str_len;
+
+    dum (*a).pos lt (*a).inp_len terminus 16384 {
+        firma b: u8 = (*a).inp[(*a).pos];
+        (*a).pos = (*a).pos + 1;
+
+        si b eq 34 {
+            firma idx: u32 = json_alloc_node(a, JSON_STRING);
+            si idx eq JSON_NONE { redde JSON_NONE; }
+            firma ni: mensura = idx sicut mensura;
+            (*a).node_a[ni] = start sicut u32;
+            (*a).node_b[ni] = ((*a).str_len - start) sicut u32;
+            redde idx;
+        }
+
+        si b lt 32 {
+            redde json_fail_lit(a, 14);
+        }
+
+        si b ne 92 {
+            si json_str_push(a, b) eq 0 { redde JSON_NONE; }
+            perge;
+        }
+
+        // Escape sequence.
+        si (*a).pos ge (*a).inp_len {
+            redde json_fail_eof(a, 10);
+        }
+        firma esc: u8 = (*a).inp[(*a).pos];
+        (*a).pos = (*a).pos + 1;
+
+        si esc eq 34  { si json_str_push(a, 34) eq 0 { redde JSON_NONE; } perge; }
+        si esc eq 92  { si json_str_push(a, 92) eq 0 { redde JSON_NONE; } perge; }
+        si esc eq 47  { si json_str_push(a, 47) eq 0 { redde JSON_NONE; } perge; }
+        si esc eq 98  { si json_str_push(a, 8)  eq 0 { redde JSON_NONE; } perge; }
+        si esc eq 102 { si json_str_push(a, 12) eq 0 { redde JSON_NONE; } perge; }
+        si esc eq 110 { si json_str_push(a, 10) eq 0 { redde JSON_NONE; } perge; }
+        si esc eq 114 { si json_str_push(a, 13) eq 0 { redde JSON_NONE; } perge; }
+        si esc eq 116 { si json_str_push(a, 9)  eq 0 { redde JSON_NONE; } perge; }
+
+        si esc eq 117 {
+            // \uXXXX (and optional UTF-16 surrogate pair).
+            firma u1: u32 = json_parse_hex4(a);
+            si u1 ge 65536 { redde JSON_NONE; }
+
+            si u1 ge 56320 {
+                si u1 le 57343 {
+                    redde json_fail_lit(a, 15);
+                }
+            }
+
+            si u1 ge 55296 {
+                si u1 le 56319 {
+                    si (*a).pos + 2 gt (*a).inp_len {
+                        redde json_fail_lit(a, 15);
+                    }
+                    si (*a).inp[(*a).pos] ne 92 {
+                        redde json_fail_lit(a, 15);
+                    }
+                    si (*a).inp[(*a).pos + 1] ne 117 {
+                        redde json_fail_lit(a, 15);
+                    }
+                    (*a).pos = (*a).pos + 2;
+                    firma u2: u32 = json_parse_hex4(a);
+                    si u2 ge 65536 { redde JSON_NONE; }
+                    si u2 lt 56320 { redde json_fail_lit(a, 15); }
+                    si u2 gt 57343 { redde json_fail_lit(a, 15); }
+                    firma cp: u32 = 65536 + ((u1 - 55296) * 1024) + (u2 - 56320);
+                    si json_push_utf8(a, cp) eq 0 { redde JSON_NONE; }
+                    perge;
+                }
+            }
+
+            si json_push_utf8(a, u1) eq 0 { redde JSON_NONE; }
+            perge;
+        }
+
+        redde json_fail_lit(a, 15);
+    }
+
+    redde json_fail_eof(a, 10);
+}
+
+functio json_is_digit(b: u8) -> u8 {
+    si b ge 48 { si b le 57 { redde 1; } }
+    redde 0;
+}
+
+functio json_parse_number(a: &mutabilis JsonArena) -> u32 {
+    mutabilis sign: u8 = 0;
+    si (*a).pos lt (*a).inp_len {
+        si (*a).inp[(*a).pos] eq 45 {
+            sign = 1;
+            (*a).pos = (*a).pos + 1;
+        }
+    }
+    si (*a).pos ge (*a).inp_len {
+        redde json_fail_eof(a, 11);
+    }
+
+    firma start: mensura = (*a).str_len;
+    mutabilis nonzero_seen: u8 = 0;
+    mutabilis frac_digits: i64 = 0;
+
+    firma first: u8 = (*a).inp[(*a).pos];
+    si json_is_digit(first) eq 0 {
+        redde json_fail_num_byte(a, first);
+    }
+    si first eq 48 {
+        (*a).pos = (*a).pos + 1;
+        si (*a).pos lt (*a).inp_len {
+            si json_is_digit((*a).inp[(*a).pos]) ne 0 {
+                redde json_fail_lit(a, 13);
+            }
+        }
+    } aliter {
+        dum (*a).pos lt (*a).inp_len terminus 16384 {
+            firma d: u8 = (*a).inp[(*a).pos];
+            si json_is_digit(d) eq 0 { rumpe; }
+            nonzero_seen = 1;
+            si json_str_push(a, d) eq 0 { redde JSON_NONE; }
+            (*a).pos = (*a).pos + 1;
+        }
+    }
+
+    si (*a).pos lt (*a).inp_len {
+        si (*a).inp[(*a).pos] eq 46 {
+            (*a).pos = (*a).pos + 1;
+            si (*a).pos ge (*a).inp_len {
+                redde json_fail_eof(a, 11);
+            }
+            si json_is_digit((*a).inp[(*a).pos]) eq 0 {
+                firma badb: u8 = (*a).inp[(*a).pos];
+                redde json_fail_num_byte(a, badb);
+            }
+            dum (*a).pos lt (*a).inp_len terminus 16384 {
+                firma d: u8 = (*a).inp[(*a).pos];
+                si json_is_digit(d) eq 0 { rumpe; }
+                si d ne 48 { nonzero_seen = 1; }
+                si nonzero_seen ne 0 {
+                    si json_str_push(a, d) eq 0 { redde JSON_NONE; }
+                }
+                frac_digits = frac_digits + 1;
+                (*a).pos = (*a).pos + 1;
+            }
+        }
+    }
+
+    mutabilis exp_part: i64 = 0;
+    si (*a).pos lt (*a).inp_len {
+        firma eb: u8 = (*a).inp[(*a).pos];
+        si eb eq 101 vel eb eq 69 {
+            (*a).pos = (*a).pos + 1;
+            si (*a).pos ge (*a).inp_len {
+                redde json_fail_eof(a, 11);
+            }
+            mutabilis exp_neg: u8 = 0;
+            firma sb: u8 = (*a).inp[(*a).pos];
+            si sb eq 45 {
+                exp_neg = 1;
+                (*a).pos = (*a).pos + 1;
+            } aliter {
+                si sb eq 43 {
+                    (*a).pos = (*a).pos + 1;
+                }
+            }
+            si (*a).pos ge (*a).inp_len {
+                redde json_fail_eof(a, 11);
+            }
+            si json_is_digit((*a).inp[(*a).pos]) eq 0 {
+                firma badb: u8 = (*a).inp[(*a).pos];
+                redde json_fail_num_byte(a, badb);
+            }
+            mutabilis ev: i64 = 0;
+            dum (*a).pos lt (*a).inp_len terminus 16384 {
+                firma d: u8 = (*a).inp[(*a).pos];
+                si json_is_digit(d) eq 0 { rumpe; }
+                si ev lt 100000000 {
+                    ev = ev * 10 + ((d - 48) sicut i64);
+                }
+                (*a).pos = (*a).pos + 1;
+            }
+            si exp_neg ne 0 {
+                exp_part = 0 - ev;
+            } aliter {
+                exp_part = ev;
+            }
+        }
+    }
+
+    mutabilis total_exp: i64 = exp_part - frac_digits;
+    mutabilis dlen: mensura = (*a).str_len - start;
+    si dlen eq 0 {
+        si json_str_push(a, 48) eq 0 { redde JSON_NONE; }
+        dlen = 1;
+        sign = 0;
+    }
+
+    firma idx: u32 = json_alloc_node(a, JSON_NUMBER);
+    si idx eq JSON_NONE { redde JSON_NONE; }
+    firma ni: mensura = idx sicut mensura;
+    (*a).node_a[ni] = start sicut u32;
+    (*a).node_b[ni] = dlen sicut u32;
+    (*a).node_sign[ni] = sign;
+    (*a).node_exp[ni] = total_exp;
+    redde idx;
+}
+
+functio json_match_true(a: &mutabilis JsonArena) -> u32 {
+    firma start: mensura = (*a).pos;
+    si start + 4 le (*a).inp_len {
+        si (*a).inp[start] eq 116 et (*a).inp[start + 1] eq 114 et (*a).inp[start + 2] eq 117 et (*a).inp[start + 3] eq 101 {
+            (*a).pos = start + 4;
+            redde json_new_bool(a, 1);
+        }
+    }
+    redde json_fail_unexpected(a, start, 3);
+}
+
+functio json_match_false(a: &mutabilis JsonArena) -> u32 {
+    firma start: mensura = (*a).pos;
+    si start + 5 le (*a).inp_len {
+        si (*a).inp[start] eq 102 et (*a).inp[start + 1] eq 97 et (*a).inp[start + 2] eq 108 et (*a).inp[start + 3] eq 115 et (*a).inp[start + 4] eq 101 {
+            (*a).pos = start + 5;
+            redde json_new_bool(a, 0);
+        }
+    }
+    redde json_fail_unexpected(a, start, 3);
+}
+
+functio json_match_null(a: &mutabilis JsonArena) -> u32 {
+    firma start: mensura = (*a).pos;
+    si start + 4 le (*a).inp_len {
+        si (*a).inp[start] eq 110 et (*a).inp[start + 1] eq 117 et (*a).inp[start + 2] eq 108 et (*a).inp[start + 3] eq 108 {
+            (*a).pos = start + 4;
+            redde json_new_null(a);
+        }
+    }
+    redde json_fail_unexpected(a, start, 3);
+}
+
+functio json_parse_array(a: &mutabilis JsonArena) -> u32 {
+    si (*a).depth ge JSON_MAX_DEPTH {
+        redde json_fail_lit(a, 16);
+    }
+    (*a).depth = (*a).depth + 1;
+    (*a).pos = (*a).pos + 1;
+    firma _w0 = json_skip_ws(a);
+
+    si (*a).pos ge (*a).inp_len {
+        (*a).depth = (*a).depth - 1;
+        redde json_fail_eof(a, 8);
+    }
+
+    firma arr: u32 = json_new_array(a);
+    si arr eq JSON_NONE {
+        (*a).depth = (*a).depth - 1;
+        redde JSON_NONE;
+    }
+
+    si (*a).inp[(*a).pos] eq 93 {
+        (*a).pos = (*a).pos + 1;
+        (*a).depth = (*a).depth - 1;
+        redde arr;
+    }
+
+    dum (*a).pos le (*a).inp_len terminus 2048 {
+        firma val: u32 = json_parse_value(a);
+        si val eq JSON_NONE {
+            (*a).depth = (*a).depth - 1;
+            redde JSON_NONE;
+        }
+        si json_array_push(a, arr, val) eq 0 {
+            (*a).depth = (*a).depth - 1;
+            redde JSON_NONE;
+        }
+        firma _w1 = json_skip_ws(a);
+        si (*a).pos ge (*a).inp_len {
+            (*a).depth = (*a).depth - 1;
+            redde json_fail_eof(a, 9);
+        }
+        firma sep: u8 = (*a).inp[(*a).pos];
+        si sep eq 93 {
+            (*a).pos = (*a).pos + 1;
+            (*a).depth = (*a).depth - 1;
+            redde arr;
+        }
+        si sep ne 44 {
+            (*a).depth = (*a).depth - 1;
+            firma upos: mensura = (*a).pos;
+            redde json_fail_unexpected(a, upos, 9);
+        }
+        (*a).pos = (*a).pos + 1;
+        firma _w2 = json_skip_ws(a);
+    }
+    (*a).depth = (*a).depth - 1;
+    redde json_fail_lit(a, 17);
+}
+
+functio json_parse_object(a: &mutabilis JsonArena) -> u32 {
+    si (*a).depth ge JSON_MAX_DEPTH {
+        redde json_fail_lit(a, 16);
+    }
+    (*a).depth = (*a).depth + 1;
+    (*a).pos = (*a).pos + 1;
+    firma _w0 = json_skip_ws(a);
+
+    si (*a).pos ge (*a).inp_len {
+        (*a).depth = (*a).depth - 1;
+        redde json_fail_eof(a, 4);
+    }
+
+    firma obj: u32 = json_new_object(a);
+    si obj eq JSON_NONE {
+        (*a).depth = (*a).depth - 1;
+        redde JSON_NONE;
+    }
+
+    si (*a).inp[(*a).pos] eq 125 {
+        (*a).pos = (*a).pos + 1;
+        (*a).depth = (*a).depth - 1;
+        redde obj;
+    }
+
+    mutabilis first_member: u8 = 1;
+    mutabilis comma_pos: mensura = 0;
+
+    dum (*a).pos le (*a).inp_len terminus 2048 {
+        si (*a).pos ge (*a).inp_len {
+            (*a).depth = (*a).depth - 1;
+            si first_member ne 0 { redde json_fail_eof(a, 4); }
+            redde json_fail_eof(a, 5);
+        }
+        si (*a).inp[(*a).pos] ne 34 {
+            (*a).depth = (*a).depth - 1;
+            si first_member ne 0 {
+                firma upos: mensura = (*a).pos;
+                redde json_fail_unexpected(a, upos, 4);
+            }
+            redde json_fail_unexpected(a, comma_pos, 5);
+        }
+
+        firma knode: u32 = json_parse_string_raw(a);
+        si knode eq JSON_NONE {
+            (*a).depth = (*a).depth - 1;
+            redde JSON_NONE;
+        }
+        firma ki: mensura = knode sicut mensura;
+        firma koff: u32 = (*a).node_a[ki];
+        firma klen: u32 = (*a).node_b[ki];
+
+        firma _w1 = json_skip_ws(a);
+        si (*a).pos ge (*a).inp_len {
+            (*a).depth = (*a).depth - 1;
+            redde json_fail_eof(a, 6);
+        }
+        si (*a).inp[(*a).pos] ne 58 {
+            (*a).depth = (*a).depth - 1;
+            firma upos: mensura = (*a).pos;
+            redde json_fail_unexpected(a, upos, 6);
+        }
+        (*a).pos = (*a).pos + 1;
+
+        firma val: u32 = json_parse_value(a);
+        si val eq JSON_NONE {
+            (*a).depth = (*a).depth - 1;
+            redde JSON_NONE;
+        }
+
+        si json_object_insert(a, obj, koff, klen, val) eq 0 {
+            (*a).depth = (*a).depth - 1;
+            redde JSON_NONE;
+        }
+
+        first_member = 0;
+        firma _w2 = json_skip_ws(a);
+        si (*a).pos ge (*a).inp_len {
+            (*a).depth = (*a).depth - 1;
+            redde json_fail_eof(a, 7);
+        }
+        firma sep: u8 = (*a).inp[(*a).pos];
+        si sep eq 125 {
+            (*a).pos = (*a).pos + 1;
+            (*a).depth = (*a).depth - 1;
+            redde obj;
+        }
+        si sep ne 44 {
+            (*a).depth = (*a).depth - 1;
+            firma upos: mensura = (*a).pos;
+            redde json_fail_unexpected(a, upos, 7);
+        }
+        comma_pos = (*a).pos;
+        (*a).pos = (*a).pos + 1;
+        firma _w3 = json_skip_ws(a);
+    }
+    (*a).depth = (*a).depth - 1;
+    redde json_fail_lit(a, 17);
+}
+
+functio json_parse_value(a: &mutabilis JsonArena) -> u32 {
+    firma _w = json_skip_ws(a);
+    si (*a).pos ge (*a).inp_len {
+        redde json_fail_eof(a, 3);
+    }
+    firma b: u8 = (*a).inp[(*a).pos];
+    si b eq 123 { redde json_parse_object(a); }
+    si b eq 91  { redde json_parse_array(a); }
+    si b eq 34  { redde json_parse_string_raw(a); }
+    si b eq 116 { redde json_match_true(a); }
+    si b eq 102 { redde json_match_false(a); }
+    si b eq 110 { redde json_match_null(a); }
+    si b eq 45  { redde json_parse_number(a); }
+    si json_is_digit(b) ne 0 { redde json_parse_number(a); }
+    firma upos: mensura = (*a).pos;
+    redde json_fail_unexpected(a, upos, 3);
+}
+
+functio json_parse(a: &mutabilis JsonArena) -> u32 {
+    (*a).pos = 0;
+    (*a).has_err = 0;
+    (*a).err_len = 0;
+    (*a).depth = 0;
+    firma root: u32 = json_parse_value(a);
+    si root eq JSON_NONE { redde JSON_NONE; }
+    firma _w = json_skip_ws(a);
+    si (*a).pos lt (*a).inp_len {
+        redde json_fail_lit(a, 12);
+    }
+    redde root;
+}
+
+// ============================================================================
+// Encoder (aeson 2.2.3.0 byte-compatible)
+// ============================================================================
+
+functio json_out_putc(a: &mutabilis JsonArena, b: u8) -> mensura {
+    si (*a).out_len lt JSON_MAX_OUT {
+        (*a).out_buf[(*a).out_len] = b;
+        (*a).out_len = (*a).out_len + 1;
+    }
+    redde 0;
+}
+
+functio json_hex_lower(v: u8) -> u8 {
+    si v lt 10 { redde 48 + v; }
+    redde 87 + v;
+}
+
+functio json_out_uint(a: &mutabilis JsonArena, n: u64) -> mensura {
+    si n ge 10 {
+        firma _r = json_out_uint(a, n / 10);
+    }
+    firma _c = json_out_putc(a, ((n residuum 10) + 48) sicut u8);
+    redde 0;
+}
+
+functio json_out_i64(a: &mutabilis JsonArena, n: i64) -> mensura {
+    si n lt 0 {
+        firma _m = json_out_putc(a, 45);
+        firma mag: u64 = 0 -% (n sicut u64);
+        redde json_out_uint(a, mag);
+    }
+    redde json_out_uint(a, n sicut u64);
+}
+
+functio json_encode_string_slice(a: &mutabilis JsonArena, off: u32, len: u32) -> mensura {
+    firma _q0 = json_out_putc(a, 34);
+    firma base: mensura = off sicut mensura;
+    firma n: mensura = len sicut mensura;
+    per i in 0..n {
+        firma b: u8 = (*a).str_buf[base + i];
+        si b eq 34 {
+            firma _e = json_out_putc(a, 92) + json_out_putc(a, 34);
+        } aliter {
+            si b eq 92 {
+                firma _e = json_out_putc(a, 92) + json_out_putc(a, 92);
+            } aliter {
+                si b eq 10 {
+                    firma _e = json_out_putc(a, 92) + json_out_putc(a, 110);
+                } aliter {
+                    si b eq 13 {
+                        firma _e = json_out_putc(a, 92) + json_out_putc(a, 114);
+                    } aliter {
+                        si b eq 9 {
+                            firma _e = json_out_putc(a, 92) + json_out_putc(a, 116);
+                        } aliter {
+                            si b lt 32 {
+                                // aeson escapes all other control bytes < 0x20 as \u00xx (lowercase).
+                                firma _e0 = json_out_putc(a, 92) + json_out_putc(a, 117) + json_out_putc(a, 48) + json_out_putc(a, 48);
+                                firma _e1 = json_out_putc(a, json_hex_lower(b / 16)) + json_out_putc(a, json_hex_lower(b residuum 16));
+                            } aliter {
+                                firma _e = json_out_putc(a, b);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    firma _q1 = json_out_putc(a, 34);
+    redde 0;
+}
+
+functio json_encode_number(a: &mutabilis JsonArena, ni: mensura) -> mensura {
+    firma off: mensura = (*a).node_a[ni] sicut mensura;
+    firma dlen: mensura = (*a).node_b[ni] sicut mensura;
+    firma sign: u8 = (*a).node_sign[ni];
+    firma exp10: i64 = (*a).node_exp[ni];
+
+    mutabilis is_zero: u8 = 1;
+    per i in 0..dlen {
+        si (*a).str_buf[off + i] ne 48 { is_zero = 0; rumpe; }
+    }
+    si is_zero ne 0 {
+        si exp10 ge 0 et exp10 le 1024 {
+            firma _0 = json_out_putc(a, 48);
+        } aliter {
+            firma _0 = json_out_putc(a, 48) + json_out_putc(a, 46) + json_out_putc(a, 48);
+        }
+        redde 0;
+    }
+
+    si sign ne 0 {
+        firma _m = json_out_putc(a, 45);
+    }
+
+    // Rule 1 (Data.Aeson.Encoding.Internal.scientific):
+    // When 0 <= exp10 <= 1024, emit exact integer with no ".0".
+    si exp10 ge 0 et exp10 le 1024 {
+        per i in 0..dlen {
+            firma ch: u8 = (*a).str_buf[off + i];
+            firma _d = json_out_putc(a, ch);
+        }
+        firma zeros: mensura = exp10 sicut mensura;
+        per z in 0..zeros {
+            firma _z = json_out_putc(a, 48);
+        }
+        redde 0;
+    }
+
+    // Rule 2 (Data.ByteString.Builder.Scientific.scientificBuilder Generic):
+    mutabilis slen: mensura = dlen;
+    dum slen gt 1 terminus 16384 {
+        si (*a).str_buf[off + slen - 1] ne 48 { rumpe; }
+        slen = slen - 1;
+    }
+
+    firma k: i64 = (dlen sicut i64) + exp10;
+
+    si k lt 0 vel k gt 7 {
+        firma ch0: u8 = (*a).str_buf[off];
+        firma _d0 = json_out_putc(a, ch0);
+        firma _dot = json_out_putc(a, 46);
+        si slen eq 1 {
+            firma _z = json_out_putc(a, 48);
+        } aliter {
+            per i in 1..slen {
+                firma ch: u8 = (*a).str_buf[off + i];
+                firma _di = json_out_putc(a, ch);
+            }
+        }
+        firma _e = json_out_putc(a, 101);
+        firma _ev = json_out_i64(a, k - 1);
+        redde 0;
+    }
+
+    si k eq 0 {
+        firma _p = json_out_putc(a, 48) + json_out_putc(a, 46);
+        per i in 0..slen {
+            firma ch: u8 = (*a).str_buf[off + i];
+            firma _di = json_out_putc(a, ch);
+        }
+        redde 0;
+    }
+
+    firma ku: mensura = k sicut mensura;
+    si ku ge slen {
+        per i in 0..slen {
+            firma ch: u8 = (*a).str_buf[off + i];
+            firma _di = json_out_putc(a, ch);
+        }
+        firma pad: mensura = ku - slen;
+        per z in 0..pad {
+            firma _z = json_out_putc(a, 48);
+        }
+        firma _t = json_out_putc(a, 46) + json_out_putc(a, 48);
+    } aliter {
+        per i in 0..ku {
+            firma ch: u8 = (*a).str_buf[off + i];
+            firma _di = json_out_putc(a, ch);
+        }
+        firma _dot = json_out_putc(a, 46);
+        per i in ku..slen {
+            firma ch: u8 = (*a).str_buf[off + i];
+            firma _di = json_out_putc(a, ch);
+        }
+    }
+    redde 0;
+}
+
+functio json_encode_node(a: &mutabilis JsonArena, idx: u32) -> mensura {
+    firma ni: mensura = idx sicut mensura;
+    firma kind: u8 = (*a).node_kind[ni];
+
+    si kind eq JSON_NULL {
+        firma _0 = json_out_putc(a, 110) + json_out_putc(a, 117) + json_out_putc(a, 108) + json_out_putc(a, 108);
+        redde 0;
+    }
+    si kind eq JSON_FALSE {
+        firma _0 = json_out_putc(a, 102) + json_out_putc(a, 97) + json_out_putc(a, 108) + json_out_putc(a, 115) + json_out_putc(a, 101);
+        redde 0;
+    }
+    si kind eq JSON_TRUE {
+        firma _0 = json_out_putc(a, 116) + json_out_putc(a, 114) + json_out_putc(a, 117) + json_out_putc(a, 101);
+        redde 0;
+    }
+    si kind eq JSON_NUMBER {
+        redde json_encode_number(a, ni);
+    }
+    si kind eq JSON_STRING {
+        firma soff: u32 = (*a).node_a[ni];
+        firma slen: u32 = (*a).node_b[ni];
+        redde json_encode_string_slice(a, soff, slen);
+    }
+    si kind eq JSON_ARRAY {
+        firma _lb = json_out_putc(a, 91);
+        mutabilis cur: u32 = (*a).node_a[ni];
+        mutabilis first: u8 = 1;
+        dum cur ne JSON_NONE terminus 2048 {
+            si first eq 0 { firma _c = json_out_putc(a, 44); }
+            first = 0;
+            firma ci: mensura = cur sicut mensura;
+            firma ev: u32 = (*a).elem_val[ci];
+            firma _v = json_encode_node(a, ev);
+            cur = (*a).elem_next[ci];
+        }
+        firma _rb = json_out_putc(a, 93);
+        redde 0;
+    }
+    firma _lb = json_out_putc(a, 123);
+    mutabilis cur: u32 = (*a).node_a[ni];
+    mutabilis first: u8 = 1;
+    dum cur ne JSON_NONE terminus 2048 {
+        si first eq 0 { firma _c = json_out_putc(a, 44); }
+        first = 0;
+        firma ci: mensura = cur sicut mensura;
+        firma mko: u32 = (*a).mem_key_off[ci];
+        firma mkl: u32 = (*a).mem_key_len[ci];
+        firma _k = json_encode_string_slice(a, mko, mkl);
+        firma _col = json_out_putc(a, 58);
+        firma mv: u32 = (*a).mem_val[ci];
+        firma _v = json_encode_node(a, mv);
+        cur = (*a).mem_next[ci];
+    }
+    firma _rb = json_out_putc(a, 125);
+    redde 0;
+}
+
+functio json_encode(a: &mutabilis JsonArena, root: u32) -> mensura {
+    (*a).out_len = 0;
+    firma _e = json_encode_node(a, root);
+    redde (*a).out_len;
+}
