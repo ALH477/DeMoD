@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+build/
+*.f64
