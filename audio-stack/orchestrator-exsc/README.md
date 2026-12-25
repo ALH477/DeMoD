@@ -514,8 +514,9 @@ make build-from-generated CC=gcc
 python3 tests/run-json-tests.py --bin build/json-test
 python3 tests/run-control-tests.py --bin build/control-test
 python3 tests/run-supervisor-tests.py --bin build/supervisor-test
+python3 tests/run-ulation-tests.py --bin build/ulation-test
 
-# Run golden harness in differential mode (all 12 core sessions):
+# Run golden harness in differential mode (all 14 core sessions):
 make check-differential
 
 # Regenerate & verify generated/*.gen.c on an x86-64 host with exsc:
@@ -528,13 +529,38 @@ make build-from-generated CC='riscv64-linux-gnu-gcc -static'
 
 ### MVP stubs & documented divergences
 
-- **MVP stubs (logged clearly on startup; full ports follow):**
-  - **Ulation pitch detection** (`10-ulation-pitch`): stubbed; `/demod-audio-evt` pitch analysis not yet ported.
+- **Remaining stubs (logged clearly on startup; full ports follow):**
   - **Marketplace bridge** (`--marketplace`, `11-marketplace-online`, `12-marketplace-offline`): CLI flags parsed and validated; HTTP bridge and `/demod-mkt-shm` not yet ported.
-  - **Synth note tracker** (`--synth`): CLI flag parsed; pitch-to-note tracker not yet ported.
   - **BLE-MIDI** (`--bt-midi`, `13-bt-midi-disabled`): logged and ignored, matching the Nix-built Haskell orchestrator (`--flag=-bt-midi`).
 - **Documented divergences from Haskell (in `supervisor.exsc`):**
   1. Reconfigure resets `backoff_ms` to `restart_base_ms` alongside `restarts=0` (repeated reconfigures stay at 200 ms instead of doubling 400/800/1600 ms).
   2. Launch failure (exit 200–204) never enters `Running`, so `uptime_us` stays `0`.
   3. `get_health` reports live `uptime_us` while `Running` instead of `0`.
 - **Differential mode (`capture.py --differential --core-only`):** compares control replies as parsed JSON values (normalizing `children[*].uptime_us`), ignores `log:`/`final-log:` wording, and compares all other wire artifacts (`rt-log`, `rt-cmds`, SHM dumps, socket mode, exit status, after-exit cleanup) strictly.
+
+## Ulation pitch detection and `--synth` note tracker
+
+`src/ulation.exsc` ports `DeMoD.Ulation.YIN`, `DeMoD.Ulation.Engine`,
+`DeMoD.Note.Pitch`, and `DeMoD.Note.Tracker` in pure Exsecutor (zero
+syscalls, zero heap allocation, <= 6 parameters per function):
+
+| File | Purpose |
+|---|---|
+| `src/ulation.exsc` | Pure-Exsecutor YIN (2048-sample circular window, 64-sample hop, 48 kHz, threshold 0.15, 75–1400 Hz, parabolic interpolation), NaN-framed `evt_ring` decoder (`PONG=90`, `XRUN=1`, `FX_LOADED=101`, `FX_ERROR=102`, unknown), pure `f64` `log2` / semitone table / round-half-to-even, and hysteretic `NoteTracker` (`on=0.70`, `off=0.30`, `stable=2`, `<= 5 cents`, `vel=100`, atomic cmd-ring space check) |
+| `src/ulation_test_main.exsc` | Host-less stdin/stdout test driver (uses only `ambitus`: `read`/`write`/`exit_group`) |
+| `tests/run-ulation-tests.py` | 362-case unit suite (math, evt-ring framing, YIN across guitar range + out-of-range, NoteTracker hysteresis, end-to-end audio -> YIN -> NoteTracker) with C11 / `fasmg` / `riscv64` parity |
+| `tests/sessions/16-synth-note-tracker.session` | Golden session captured from Haskell `demod-orchestrator --synth` verifying `NoteOn 69` (`cmd 20 0 69 100`) and snapshot pitch |
+
+- **C11 host boundary:** `hospes_orchestrator.c` only pops raw `f32` batches
+  from `/demod-audio-evt` (on a 5 ms poll timer and before each 10 ms router
+  publish), hands them to `exs_orch_ul_feed_float` / `exs_orch_ul_step_and_route`,
+  pushes any emitted `NoteOn`/`NoteOff` command records to `/demod-audio-cmd`,
+  and formats the 5 s status reporter's `pitch:` and `evt ring:` lines from
+  Exsecutor getters.
+- **Numerics:** YIN operates in `f64` over `f32`-quantized samples promoted via
+  `sicut f64`, with identical difference-function and left-fold CMNDF order as
+  Haskell; `ul_log2_f64` (10-term Horner `atanh` after exact power-of-2
+  centering) and `ul_midi_to_freq` (12-entry 17-digit semitone table built via
+  `ul_f64_16` to stay within Exsecutor's `EXS-E0308` literal digit limit) match
+  IEEE-754 double reference values across all 362 test cases and match Haskell
+  goldens `10-ulation-pitch` and `16-synth-note-tracker` byte-for-byte.

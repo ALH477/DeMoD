@@ -1,0 +1,49 @@
+# session 16-synth-note-tracker
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --control-socket <WORK>/run/demod/control.sock --rt-core 2 --synth
+env: FAKE_RT_CALLBACKS=count
+env: FAKE_RT_TONE_HZ=440
+control socket: created
+wait-running: ok
+dump snapshot:
+  snapshot: sequence=<SEQ> dirty=1
+    pitch_hz=440.0 pitch_confidence=1.0000 midi_note=69
+    bpm=120 beat_count=0 fx_bypass_mask=0x00000000
+    fx_params=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    synth_mix_mode=0 synth_gain=1 osc_route_version=0
+    bt_codec_id=0 bt_connected=0 sdr_center_freq_mhz=0 sdr_bandwidth_khz=0
+    timestamp_us=<TIME>
+    reserved_zero=1
+rt-cmds:
+  cmd 20 0 69 100
+log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Synth note tracker initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+  [tracker] NoteOn 69
+final-log:
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after SIGTERM
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

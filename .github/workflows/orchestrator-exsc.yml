@@ -50,6 +50,7 @@ jobs:
           python3 tests/run-json-tests.py --bin build/json-test
           python3 tests/run-control-tests.py --bin build/control-test
           python3 tests/run-supervisor-tests.py --bin build/supervisor-test
+          python3 tests/run-ulation-tests.py --bin build/ulation-test
 
       - name: Build test helpers and run core differential golden sessions
         run: |

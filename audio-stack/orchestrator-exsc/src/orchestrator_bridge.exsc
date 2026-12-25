@@ -349,3 +349,135 @@ functio orch_sup_has_sched_fifo(sup: &mutabilis SupState) -> u8 {
 functio orch_sup_shutdown_ms(sup: &mutabilis SupState) -> u64 {
     redde (*sup).shutdown_ms;
 }
+
+// ============================================================================
+// Ulation pitch detection & --synth NoteTracker bridge
+// ============================================================================
+
+functio orch_ul_init(ul: &mutabilis UlationState) -> u8 {
+    redde ul_init(ul);
+}
+
+functio orch_nt_init(nt: &mutabilis NoteTrackerState, enabled: u8) -> u8 {
+    redde nt_init(nt, enabled);
+}
+
+functio orch_ul_feed_float(ul: &mutabilis UlationState, sample: f32) -> u8 {
+    redde ul_feed_float(ul, sample);
+}
+
+// Step one hop of YIN, route updated pitch into ControlState snapshot shadow
+// (setting snapshot_dirty iff pitch/confidence/midi changed, matching OSCRouter),
+// and step the --synth NoteTracker.
+functio orch_ul_step_and_route(
+    ul: &mutabilis UlationState,
+    ctl: &mutabilis ControlState,
+    nt: &mutabilis NoteTrackerState,
+    now_us: u64,
+    cmd_avail: mensura,
+    nt_out: &mutabilis NoteTrackerOut
+) -> u8 {
+    firma stepped: u8 = ul_step_hop(ul);
+    si stepped eq 0 {
+        firma _r = nt_reset_out(nt_out);
+        redde 0;
+    }
+
+    firma pf: f32 = (*ul).last_freq sicut f32;
+    firma pc: f32 = (*ul).last_conf sicut f32;
+    firma pm: i64 = (*ul).last_midi;
+    si (*ctl).pitch_hz ne pf vel (*ctl).pitch_confidence ne pc vel (*ctl).midi_note ne pm {
+        (*ctl).pitch_hz = pf;
+        (*ctl).pitch_confidence = pc;
+        (*ctl).midi_note = pm;
+        (*ctl).snapshot_dirty = 1;
+    }
+
+    firma _nt = nt_step_from_ulation(nt, ul, now_us, cmd_avail, nt_out);
+    redde 1;
+}
+
+functio orch_ul_detections(ul: &mutabilis UlationState) -> u64 {
+    redde (*ul).detections;
+}
+
+functio orch_ul_last_freq(ul: &mutabilis UlationState) -> f64 {
+    redde (*ul).last_freq;
+}
+
+functio orch_ul_last_conf(ul: &mutabilis UlationState) -> f64 {
+    redde (*ul).last_conf;
+}
+
+functio orch_ul_last_midi(ul: &mutabilis UlationState) -> i64 {
+    redde (*ul).last_midi;
+}
+
+functio orch_ul_last_freq_round(ul: &mutabilis UlationState) -> i64 {
+    redde ul_round_i64((*ul).last_freq);
+}
+
+functio orch_ul_last_conf_pct_round(ul: &mutabilis UlationState) -> i64 {
+    redde ul_round_i64((*ul).last_conf * 100.0);
+}
+
+functio orch_ul_note_name_len(midi: i64) -> mensura {
+    mutabilis nb: acies<u8, 8> = [0; 8];
+    redde ul_midi_note_name(midi, nb);
+}
+
+functio orch_ul_note_name_byte(midi: i64, idx: mensura) -> u8 {
+    si idx ge 8 { redde 0; }
+    mutabilis nb: acies<u8, 8> = [0; 8];
+    firma len: mensura = ul_midi_note_name(midi, nb);
+    si idx ge len { redde 0; }
+    redde nb[idx];
+}
+
+functio orch_ul_evt_pongs(ul: &mutabilis UlationState) -> u64 {
+    redde (*ul).evt_pongs;
+}
+
+functio orch_ul_evt_xruns(ul: &mutabilis UlationState) -> u64 {
+    redde (*ul).evt_xruns;
+}
+
+functio orch_ul_evt_fx_loaded(ul: &mutabilis UlationState) -> u64 {
+    redde (*ul).evt_fx_loaded;
+}
+
+functio orch_ul_evt_fx_errors(ul: &mutabilis UlationState) -> u64 {
+    redde (*ul).evt_fx_errors;
+}
+
+functio orch_ul_evt_unknown(ul: &mutabilis UlationState) -> u64 {
+    redde (*ul).evt_unknown;
+}
+
+functio orch_nt_out_count(out: &mutabilis NoteTrackerOut) -> mensura {
+    redde (*out).count;
+}
+
+functio orch_nt_out_dropped(out: &mutabilis NoteTrackerOut) -> u8 {
+    redde (*out).dropped;
+}
+
+functio orch_nt_out_type(out: &mutabilis NoteTrackerOut, idx: mensura) -> u8 {
+    si idx ge 2 { redde 0; }
+    redde (*out).ev_type[idx];
+}
+
+functio orch_nt_out_slot(out: &mutabilis NoteTrackerOut, idx: mensura) -> i64 {
+    si idx ge 2 { redde 0; }
+    redde (*out).ev_slot[idx];
+}
+
+functio orch_nt_out_note(out: &mutabilis NoteTrackerOut, idx: mensura) -> i64 {
+    si idx ge 2 { redde 0; }
+    redde (*out).ev_note[idx];
+}
+
+functio orch_nt_out_vel(out: &mutabilis NoteTrackerOut, idx: mensura) -> i64 {
+    si idx ge 2 { redde 0; }
+    redde (*out).ev_vel[idx];
+}
