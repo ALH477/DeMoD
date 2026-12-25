@@ -362,13 +362,41 @@ functio orch_nt_init(nt: &mutabilis NoteTrackerState, enabled: u8) -> u8 {
     redde nt_init(nt, enabled);
 }
 
+functio orch_ul_drain_max_floats() -> mensura {
+    redde UL_DRAIN_MAX_FLOATS;
+}
+
+functio orch_ul_drain_max_hops() -> mensura {
+    redde UL_DRAIN_MAX_HOPS;
+}
+
+functio orch_ul_drain_budget_us() -> u64 {
+    redde UL_DRAIN_BUDGET_US;
+}
+
+functio orch_ul_yin_defer_max_us() -> u64 {
+    redde UL_YIN_DEFER_MAX_US;
+}
+
+functio orch_ul_next_yin_delay_us(yin_elapsed_us: u64) -> u64 {
+    redde ul_next_yin_delay_us(yin_elapsed_us);
+}
+
+functio orch_ul_hop_ready(ul: &mutabilis UlationState) -> u8 {
+    redde ul_hop_ready(ul);
+}
+
+functio orch_ul_skipped_hops(ul: &mutabilis UlationState) -> u64 {
+    redde (*ul).skipped_hops;
+}
+
 functio orch_ul_feed_float(ul: &mutabilis UlationState, sample: f32) -> u8 {
     redde ul_feed_float(ul, sample);
 }
 
-// Step one hop of YIN, route updated pitch into ControlState snapshot shadow
-// (setting snapshot_dirty iff pitch/confidence/midi changed, matching OSCRouter),
-// and step the --synth NoteTracker.
+// Step one bounded hop of YIN on the newest window, route updated pitch into
+// ControlState snapshot shadow (setting snapshot_dirty iff pitch/confidence/midi
+// changed, matching OSCRouter), and step the --synth NoteTracker.
 functio orch_ul_step_and_route(
     ul: &mutabilis UlationState,
     ctl: &mutabilis ControlState,
@@ -377,7 +405,7 @@ functio orch_ul_step_and_route(
     cmd_avail: mensura,
     nt_out: &mutabilis NoteTrackerOut
 ) -> u8 {
-    firma stepped: u8 = ul_step_hop(ul);
+    firma stepped: u8 = ul_step_hop_bounded(ul);
     si stepped eq 0 {
         firma _r = nt_reset_out(nt_out);
         redde 0;

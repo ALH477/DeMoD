@@ -200,6 +200,13 @@ extern uint64_t exs_orch_sup_shutdown_ms(unsigned char *sup);
 /* Ulation & NoteTracker bridge functions */
 extern uint64_t exs_orch_ul_init(unsigned char *ul);
 extern uint64_t exs_orch_nt_init(unsigned char *nt, uint64_t enabled);
+extern uint64_t exs_orch_ul_drain_max_floats(void);
+extern uint64_t exs_orch_ul_drain_max_hops(void);
+extern uint64_t exs_orch_ul_drain_budget_us(void);
+extern uint64_t exs_orch_ul_yin_defer_max_us(void);
+extern uint64_t exs_orch_ul_next_yin_delay_us(uint64_t yin_elapsed_us);
+extern uint64_t exs_orch_ul_hop_ready(unsigned char *ul);
+extern uint64_t exs_orch_ul_skipped_hops(unsigned char *ul);
 extern uint64_t exs_orch_ul_feed_float(unsigned char *ul, float sample);
 extern uint64_t exs_orch_ul_step_and_route(unsigned char *ul, unsigned char *ctl,
                                            unsigned char *nt, uint64_t now_us,
@@ -651,43 +658,74 @@ static void publish_snapshot_if_dirty(uint64_t now_us)
     exs_orch_snap_clear_dirty(g_ctl);
 }
 
-static void drain_evt_ring(uint64_t now_us)
+static void drain_evt_ring(uint64_t now_us, bool allow_yin, uint64_t *next_yin_us)
 {
     if (!g_ipc_created || !g_ipc.evt_ring) return;
 
+    const uint64_t max_floats = exs_orch_ul_drain_max_floats();
+    const uint64_t max_hops   = exs_orch_ul_drain_max_hops();
+    const uint64_t budget_us  = exs_orch_ul_drain_budget_us();
+    const uint64_t start_us   = clock_now_us();
+
     float buf[256];
-    for (int batch = 0; batch < 16; batch++) {
-        size_t n = demod_spsc_pop(g_ipc.evt_ring, buf, 256);
+    uint64_t drained = 0;
+    while (drained < max_floats) {
+        size_t want = 256;
+        if (max_floats - drained < (uint64_t)want) {
+            want = (size_t)(max_floats - drained);
+        }
+        size_t n = demod_spsc_pop(g_ipc.evt_ring, buf, want);
         if (n == 0) break;
 
         for (size_t i = 0; i < n; i++) {
-            uint64_t hop_ready = exs_orch_ul_feed_float(g_ul, buf[i]);
-            if (hop_ready != 0) {
-                uint64_t cmd_avail = 0;
-                if (g_ipc.cmd_ring) {
-                    cmd_avail = (uint64_t)demod_spsc_available_write(g_ipc.cmd_ring);
-                }
-                exs_orch_ul_step_and_route(g_ul, g_ctl, g_nt, now_us, cmd_avail, g_nt_out);
+            (void)exs_orch_ul_feed_float(g_ul, buf[i]);
+        }
+        drained += (uint64_t)n;
 
-                if (exs_orch_nt_out_dropped(g_nt_out) != 0) {
-                    fprintf(stderr, "[tracker] command ring full; dropping note transition\n");
-                } else {
-                    uint64_t cnt = exs_orch_nt_out_count(g_nt_out);
-                    for (uint64_t k = 0; k < cnt; k++) {
-                        uint64_t etype = exs_orch_nt_out_type(g_nt_out, k);
-                        int64_t  slot  = (int64_t)exs_orch_nt_out_slot(g_nt_out, k);
-                        int64_t  note  = (int64_t)exs_orch_nt_out_note(g_nt_out, k);
-                        int64_t  vel   = (int64_t)exs_orch_nt_out_vel(g_nt_out, k);
-                        if (etype == NT_EVT_NOTE_ON && g_ipc.cmd_ring) {
-                            float payload[4] = { 20.0f, (float)slot, (float)note, (float)vel };
-                            (void)demod_spsc_push(g_ipc.cmd_ring, payload, 4);
-                            fprintf(stderr, "[tracker] NoteOn %lld\n", (long long)note);
-                        } else if (etype == NT_EVT_NOTE_OFF && g_ipc.cmd_ring) {
-                            float payload[3] = { 21.0f, (float)slot, (float)note };
-                            (void)demod_spsc_push(g_ipc.cmd_ring, payload, 3);
-                            fprintf(stderr, "[tracker] NoteOff %lld\n", (long long)note);
-                        }
-                    }
+        if (clock_now_us() - start_us >= budget_us) {
+            break;
+        }
+    }
+
+    if (!allow_yin || max_hops == 0 || exs_orch_ul_hop_ready(g_ul) == 0) {
+        return;
+    }
+    if (clock_now_us() - start_us >= budget_us) {
+        return;
+    }
+
+    uint64_t cmd_avail = 0;
+    if (g_ipc.cmd_ring) {
+        cmd_avail = (uint64_t)demod_spsc_available_write(g_ipc.cmd_ring);
+    }
+
+    uint64_t yin_t0 = clock_now_us();
+    uint64_t stepped = exs_orch_ul_step_and_route(g_ul, g_ctl, g_nt, now_us, cmd_avail, g_nt_out);
+    uint64_t yin_t1 = clock_now_us();
+
+    if (stepped != 0) {
+        uint64_t yin_dt = (yin_t1 >= yin_t0) ? (yin_t1 - yin_t0) : 0ULL;
+        if (next_yin_us) {
+            *next_yin_us = yin_t1 + exs_orch_ul_next_yin_delay_us(yin_dt);
+        }
+
+        if (exs_orch_nt_out_dropped(g_nt_out) != 0) {
+            fprintf(stderr, "[tracker] command ring full; dropping note transition\n");
+        } else {
+            uint64_t cnt = exs_orch_nt_out_count(g_nt_out);
+            for (uint64_t k = 0; k < cnt; k++) {
+                uint64_t etype = exs_orch_nt_out_type(g_nt_out, k);
+                int64_t  slot  = (int64_t)exs_orch_nt_out_slot(g_nt_out, k);
+                int64_t  note  = (int64_t)exs_orch_nt_out_note(g_nt_out, k);
+                int64_t  vel   = (int64_t)exs_orch_nt_out_vel(g_nt_out, k);
+                if (etype == NT_EVT_NOTE_ON && g_ipc.cmd_ring) {
+                    float payload[4] = { 20.0f, (float)slot, (float)note, (float)vel };
+                    (void)demod_spsc_push(g_ipc.cmd_ring, payload, 4);
+                    fprintf(stderr, "[tracker] NoteOn %lld\n", (long long)note);
+                } else if (etype == NT_EVT_NOTE_OFF && g_ipc.cmd_ring) {
+                    float payload[3] = { 21.0f, (float)slot, (float)note };
+                    (void)demod_spsc_push(g_ipc.cmd_ring, payload, 3);
+                    fprintf(stderr, "[tracker] NoteOff %lld\n", (long long)note);
                 }
             }
         }
@@ -2135,7 +2173,8 @@ int main(int argc, char **argv)
     }
 
     /* Single poll() event loop. */
-    uint64_t next_ulation_us = now + 5000ULL;     /* 5 ms evt_ring / YIN drain */
+    uint64_t next_ulation_us = now + 5000ULL;     /* 5 ms evt_ring drain */
+    uint64_t next_yin_us     = now + 5000ULL;     /* adaptive YIN detection cadence */
     uint64_t next_router_us  = now + 10000ULL;    /* 10 ms router tick */
     uint64_t next_monitor_us = now + 50000ULL;    /* 50 ms monitor tick */
     uint64_t next_status_us  = now + 5000000ULL;  /* 5 s status reporter */
@@ -2154,6 +2193,9 @@ int main(int argc, char **argv)
         /* Compute earliest timer deadline. */
         uint64_t deadline = next_monitor_us;
         if (!g_shutting_down && next_ulation_us < deadline) deadline = next_ulation_us;
+        if (!g_shutting_down && exs_orch_ul_hop_ready(g_ul) != 0 && next_yin_us < deadline) {
+            deadline = next_yin_us;
+        }
         if (!g_shutting_down && next_router_us < deadline) deadline = next_router_us;
         if (!g_shutting_down && next_status_us < deadline) deadline = next_status_us;
         uint64_t sup_wake = exs_orch_sup_next_wakeup_us(g_sup);
@@ -2252,6 +2294,7 @@ int main(int argc, char **argv)
             begin_shutdown();
         }
 
+        bool clients_serviced = false;
         if (rc > 0) {
             if (pfds[sig_slot].revents & POLLIN) {
                 drain_signals();
@@ -2259,8 +2302,23 @@ int main(int argc, char **argv)
             if (exec_slot >= 0 && (pfds[exec_slot].revents & (POLLIN | POLLHUP | POLLERR))) {
                 handle_exec_pipe();
             }
+            /* Service control socket accepts and ready clients first each iteration. */
             if (listen_slot >= 0 && (pfds[listen_slot].revents & POLLIN)) {
                 accept_clients();
+                clients_serviced = true;
+            }
+            for (nfds_t i = 0; i < nfds; i++) {
+                int ci = client_idx[i];
+                if (ci < 0 || g_clients[ci].fd < 0) continue;
+                short rev = pfds[i].revents;
+                if (rev & POLLOUT) {
+                    client_flush_write(&g_clients[ci]);
+                    clients_serviced = true;
+                }
+                if (g_clients[ci].fd >= 0 && (rev & (POLLIN | POLLHUP | POLLERR))) {
+                    client_handle_read(&g_clients[ci]);
+                    clients_serviced = true;
+                }
             }
             if (mkt_slot >= 0 && pfds[mkt_slot].revents != 0) {
                 mkt_poll_events(pfds[mkt_slot].revents, clock_now_us());
@@ -2277,30 +2335,31 @@ int main(int argc, char **argv)
             if (g_mkt_proc_kind != 0) {
                 mkt_maybe_finish_helper(clock_now_us());
             }
-            for (nfds_t i = 0; i < nfds; i++) {
-                int ci = client_idx[i];
-                if (ci < 0 || g_clients[ci].fd < 0) continue;
-                short rev = pfds[i].revents;
-                if (rev & POLLOUT) {
-                    client_flush_write(&g_clients[ci]);
-                }
-                if (g_clients[ci].fd >= 0 && (rev & (POLLIN | POLLHUP | POLLERR))) {
-                    client_handle_read(&g_clients[ci]);
-                }
-            }
         }
 
         now = clock_now_us();
 
-        /* 5 ms Ulation evt_ring drain & YIN pitch detection */
-        if (!g_shutting_down && now >= next_ulation_us) {
-            drain_evt_ring(now);
+        /* Bounded evt_ring drain & at-most-one YIN detection per poll iteration.
+         * Defer YIN for one iteration when control clients were just serviced
+         * (with an anti-starvation bound) so control bursts never stall on YIN. */
+        uint64_t defer_max = exs_orch_ul_yin_defer_max_us();
+        bool yin_due = (now >= next_yin_us);
+        bool allow_yin = yin_due && (!clients_serviced || (now >= next_yin_us + defer_max));
+        bool drained_evt = false;
+
+        if (!g_shutting_down && (now >= next_ulation_us || (allow_yin && exs_orch_ul_hop_ready(g_ul) != 0))) {
+            drain_evt_ring(now, allow_yin, &next_yin_us);
+            drained_evt = true;
+            now = clock_now_us();
             next_ulation_us = now + 5000ULL;
         }
 
         /* 10 ms router publish tick (also 100 Hz BT-MIDI diff tick) */
         if (!g_shutting_down && now >= next_router_us) {
-            drain_evt_ring(now);
+            if (!drained_evt) {
+                drain_evt_ring(now, allow_yin, &next_yin_us);
+                now = clock_now_us();
+            }
             publish_snapshot_if_dirty(now);
 #ifdef DEMOD_BT_MIDI
             bt_midi_tick();

@@ -69,6 +69,7 @@ struct cfg {
     int no_heartbeat;
     int count_callbacks;
     double tone_hz;       /* 0 = none */
+    long tone_rate;       /* samples/sec; 0 = legacy 64 samples / 10 ms */
     int events;
 };
 
@@ -80,6 +81,7 @@ static void apply_kv(struct cfg *c, const char *k, const char *v) {
     else if (!strcmp(k, "no_heartbeat")) c->no_heartbeat = atoi(v);
     else if (!strcmp(k, "callbacks")) c->count_callbacks = !strcmp(v, "count");
     else if (!strcmp(k, "tone_hz")) c->tone_hz = atof(v);
+    else if (!strcmp(k, "tone_rate")) c->tone_rate = atol(v);
     else if (!strcmp(k, "events")) c->events = atoi(v);
 }
 
@@ -212,6 +214,7 @@ int main(int argc, char **argv) {
     if ((v = env("FAKE_RT_NO_HEARTBEAT"))) c.no_heartbeat = atoi(v);
     if ((v = env("FAKE_RT_CALLBACKS"))) c.count_callbacks = !strcmp(v, "count");
     if ((v = env("FAKE_RT_TONE_HZ"))) c.tone_hz = atof(v);
+    if ((v = env("FAKE_RT_TONE_RATE"))) c.tone_rate = atol(v);
     if ((v = env("FAKE_RT_EVENTS"))) c.events = atoi(v);
     int idx = launch_index();
     char key[32];
@@ -239,7 +242,8 @@ int main(int argc, char **argv) {
     DemodSpsc *evt = open_region(DEMOD_SHM_AUDIO_EVT, demod_spsc_alloc_size(4096));
 
     uint64_t start = now_ms();
-    uint64_t ticks = 0, last_hb = 0, last_tone = 0, tone_n = 0;
+    uint64_t start_us = now_us();
+    uint64_t ticks = 0, last_hb = 0, last_tone = 0, tone_n = 0, tone_pushed = 0;
     int events_done = 0;
     if (hb && !c.no_heartbeat) {
         atomic_store(&hb->rt_timestamp_us, now_us());
@@ -272,12 +276,27 @@ int main(int argc, char **argv) {
             push_event(evt, unk, 2);
             events_done = 1;
         }
-        if (evt && c.tone_hz > 0 && t - last_tone >= 10) {
-            float block[64];
-            for (int i = 0; i < 64; i++, tone_n++)
-                block[i] = 0.5f * sinf(2.0f * (float)M_PI * (float)c.tone_hz * (float)tone_n / 48000.0f);
-            demod_spsc_push(evt, block, 64);
-            last_tone = t;
+        if (evt && c.tone_hz > 0) {
+            if (c.tone_rate > 0) {
+                uint64_t elapsed_us = now_us() - start_us;
+                uint64_t target = (elapsed_us * (uint64_t)c.tone_rate) / 1000000ULL;
+                if (target > tone_pushed + 4096ULL) {
+                    tone_pushed = target - 4096ULL;
+                }
+                while (tone_pushed + 64ULL <= target && demod_spsc_available_write(evt) >= 64ULL) {
+                    float block[64];
+                    for (int i = 0; i < 64; i++, tone_n++)
+                        block[i] = 0.5f * sinf(2.0f * (float)M_PI * (float)c.tone_hz * (float)tone_n / 48000.0f);
+                    demod_spsc_push(evt, block, 64);
+                    tone_pushed += 64ULL;
+                }
+            } else if (t - last_tone >= 10) {
+                float block[64];
+                for (int i = 0; i < 64; i++, tone_n++)
+                    block[i] = 0.5f * sinf(2.0f * (float)M_PI * (float)c.tone_hz * (float)tone_n / 48000.0f);
+                demod_spsc_push(evt, block, 64);
+                last_tone = t;
+            }
         }
         usleep(2000);
     }
