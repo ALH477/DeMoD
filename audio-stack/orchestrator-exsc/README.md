@@ -545,6 +545,57 @@ make build-from-generated CC='riscv64-linux-gnu-gcc -static'
   5. (`marketplace.exsc` / C host) External subprocess helpers (`demod-pairing-code` / `qrencode`) are not spawned by the C host yet; `mkt_set_pairing_code` and URI encoding live in pure Exsecutor ready for wiring when a pairing-code binary is deployed.
 - **Differential mode (`capture.py --differential`):** runs all 16 sessions; compares control replies as parsed JSON values (normalizing `children[*].uptime_us`), normalizes `offline.reason` to `<REASON>` (requiring a non-empty string) and `payload_len` on `payload_type=6` offline payloads, ignores `log:`/`final-log:` wording, and compares all other wire artifacts (`rt-log`, `rt-cmds`, SHM dumps, online marketplace payload byte-for-byte, socket mode, exit status, after-exit cleanup) strictly.
 
+## Nix packaging & MonarchyOS `.txz`
+
+The root `flake.nix` packages `demod-orchestrator-exsc` from the committed
+`generated/*.gen.c` files using only the `stdenv` C11 compiler — no GHC, no
+`exsc`, and no `fasmg` are required. The Haskell `demod-orchestrator` package
+and the flake `default` package (`demod-ui`) are unchanged.
+
+### Flake attributes
+
+- `packages.<system>.demod-orchestrator-exsc` — native build installing
+  `bin/demod-orchestrator-exsc`.
+- `packages.<system>.demod-orchestrator-exsc.compat` — opt-in second output
+  installing a `bin/demod-orchestrator` symlink pointing to
+  `$out/bin/demod-orchestrator-exsc`.
+- `packages.<system>.demod-orchestrator-exsc-riscv64` — `riscv64-linux` cross
+  build via `pkgsCross.riscv64` (aliases `demod-orchestrator-exsc` on
+  `riscv64-linux`). `packages.riscv64-linux.demod-orchestrator-exsc` is also
+  defined natively.
+- `checks.<system>.demod-orchestrator-exsc` — runs the JSON, control, and
+  supervisor unit suites, `capture.py --lint`, and
+  `capture.py --differential --core-only` against the packaged binary inside
+  the Nix build sandbox.
+
+```sh
+# Native build (default out + opt-in compat symlink)
+nix build .#demod-orchestrator-exsc
+nix build .#demod-orchestrator-exsc.compat
+
+# Cross-compile for riscv64 (Framework 13 FML13V01 / StarFive JH7110)
+nix build .#demod-orchestrator-exsc-riscv64
+
+# Run the sandboxed Nix check (unit suites + lint + 12 core differential sessions)
+nix build -L --no-link .#checks.x86_64-linux.demod-orchestrator-exsc
+```
+
+### Packaging for MonarchyOS (`scripts/monarchy-nix2txz.sh`)
+
+Export the `riscv64` runtime closure (only `glibc`, `libgcc`, and
+`demod-orchestrator-exsc`) and convert it to a `/nix/store`-free Slackware
+`.txz` with Monarchy's converter:
+
+```sh
+OUT=$(nix build --no-link --print-out-paths .#demod-orchestrator-exsc-riscv64) && \
+  tar -cf demod-orchestrator-exsc-riscv64-closure.tar -C / $(nix-store -qR "$OUT" | sed 's|^/||') && \
+  /path/to/Monarchy/scripts/monarchy-nix2txz.sh \
+    --input demod-orchestrator-exsc-riscv64-closure.tar \
+    --name demod-orchestrator-exsc --version 0.1.0 --arch riscv64 \
+    --prefix /opt/demod/demod-orchestrator-exsc \
+    --summary "DeMoD audio orchestrator (Exsecutor/C11)"
+```
+
 ## Ulation pitch detection and `--synth` note tracker
 
 `src/ulation.exsc` ports `DeMoD.Ulation.YIN`, `DeMoD.Ulation.Engine`,
