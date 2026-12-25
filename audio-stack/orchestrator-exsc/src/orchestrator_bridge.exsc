@@ -571,8 +571,29 @@ functio orch_mkt_cycle_start_http(st: &mutabilis MktState, a: &mutabilis JsonAre
     redde mkt_cycle_start_http(st, a, now_us);
 }
 
+functio orch_mkt_set_qrencode_enabled(st: &mutabilis MktState, enabled: u8) -> u8 {
+    redde mkt_set_qrencode_enabled(st, enabled);
+}
+
+functio orch_mkt_uri_len(st: &mutabilis MktState) -> mensura {
+    redde (*st).uri_len;
+}
+
+functio orch_mkt_uri_byte(st: &mutabilis MktState, idx: mensura) -> u8 {
+    si idx ge 512 { redde 0; }
+    redde (*st).uri_buf[idx];
+}
+
 functio orch_mkt_on_http_response(st: &mutabilis MktState, a: &mutabilis JsonArena, ok: u8, now_us: u64) -> u8 {
     redde mkt_on_http_response(st, a, ok, now_us);
+}
+
+functio orch_mkt_on_pairing_code_result(st: &mutabilis MktState, a: &mutabilis JsonArena, ok: u8, now_us: u64) -> u8 {
+    redde mkt_on_pairing_code_result(st, a, ok, now_us);
+}
+
+functio orch_mkt_on_qrencode_result(st: &mutabilis MktState, a: &mutabilis JsonArena, ok: u8, now_us: u64) -> u8 {
+    redde mkt_on_qrencode_result(st, a, ok, now_us);
 }
 
 // ============================================================================

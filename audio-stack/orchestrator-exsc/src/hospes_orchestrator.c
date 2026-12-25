@@ -92,10 +92,14 @@
 
 #define MKT_SHM_SIZE        65536u
 #define MKT_PAYLOAD_MAX     (MKT_SHM_SIZE - 64u)
-#define MKT_PHASE_IDLE      0u
-#define MKT_ACT_NONE        0u
-#define MKT_ACT_HTTP_GET    1u
-#define MKT_ACT_PUBLISH     2u
+#define MKT_PHASE_IDLE          0u
+#define MKT_PHASE_MINT_CODE     6u
+#define MKT_PHASE_QRENCODE      7u
+#define MKT_ACT_NONE            0u
+#define MKT_ACT_HTTP_GET        1u
+#define MKT_ACT_PUBLISH         2u
+#define MKT_ACT_RUN_PAIRING     3u
+#define MKT_ACT_RUN_QRENCODE    4u
 
 #ifdef DEMOD_BT_MIDI
 extern int  demod_bt_midi_start(const char *device_name);
@@ -246,8 +250,15 @@ extern uint64_t exs_orch_mkt_set_catalog(unsigned char *st, unsigned char *a,
                                          uint64_t exists);
 extern uint64_t exs_orch_mkt_cycle_start_http(unsigned char *st, unsigned char *a,
                                               uint64_t now_us);
+extern uint64_t exs_orch_mkt_set_qrencode_enabled(unsigned char *st, uint64_t enabled);
+extern uint64_t exs_orch_mkt_uri_len(unsigned char *st);
+extern uint64_t exs_orch_mkt_uri_byte(unsigned char *st, uint64_t idx);
 extern uint64_t exs_orch_mkt_on_http_response(unsigned char *st, unsigned char *a,
                                               uint64_t ok, uint64_t now_us);
+extern uint64_t exs_orch_mkt_on_pairing_code_result(unsigned char *st, unsigned char *a,
+                                                    uint64_t ok, uint64_t now_us);
+extern uint64_t exs_orch_mkt_on_qrencode_result(unsigned char *st, unsigned char *a,
+                                                uint64_t ok, uint64_t now_us);
 
 /* BT-MIDI bridge functions */
 extern uint64_t exs_orch_bt_init(unsigned char *st);
@@ -281,7 +292,7 @@ static _Alignas(16) unsigned char g_arena[262144];
 static _Alignas(16) unsigned char g_ul[65536];
 static _Alignas(16) unsigned char g_nt[1024];
 static _Alignas(16) unsigned char g_nt_out[1024];
-static _Alignas(16) unsigned char g_mkt[8192];
+static _Alignas(16) unsigned char g_mkt[16384];
 static _Alignas(16) unsigned char g_mkt_arena[262144];
 #ifdef DEMOD_BT_MIDI
 static _Alignas(16) unsigned char g_bt[1024];
@@ -913,12 +924,23 @@ static void handle_exec_pipe(void)
     }
 }
 
+static pid_t g_mkt_proc_pid = -1;
+static bool  g_mkt_proc_exited = false;
+static int   g_mkt_proc_status = 0;
+
 static void reap_children(void)
 {
     for (;;) {
         int st = 0;
         pid_t pid = waitpid(-1, &st, WNOHANG);
         if (pid <= 0) break;
+
+        if (g_mkt_proc_pid > 0 && pid == g_mkt_proc_pid) {
+            g_mkt_proc_exited = true;
+            g_mkt_proc_status = st;
+            g_mkt_proc_pid = -1;
+            continue;
+        }
 
         uint64_t now = clock_now_us();
         int64_t exit_code = -1;
@@ -1343,6 +1365,17 @@ static size_t        g_mkt_req_pos = 0;
 static uint8_t       g_mkt_resp[JSON_MAX_INP];
 static size_t        g_mkt_resp_len = 0;
 
+/* Non-blocking marketplace external helper subprocess (pairing-code / qrencode). */
+static int           g_mkt_proc_kind = 0; /* 1=pairing-code, 2=qrencode */
+static int           g_mkt_proc_out_fd = -1;
+static int           g_mkt_proc_err_fd = -1;
+static int           g_mkt_proc_exec_fd = -1;
+static uint8_t       g_mkt_proc_out[JSON_MAX_INP];
+static size_t        g_mkt_proc_out_len = 0;
+static uint8_t       g_mkt_proc_err[1024];
+static size_t        g_mkt_proc_err_len = 0;
+static int           g_mkt_proc_exec_err = 0;
+
 static bool mkt_shm_create(const char *name)
 {
     const char *shm_name = (name && name[0]) ? name : "/demod-mkt-shm";
@@ -1564,12 +1597,293 @@ static void mkt_start_http_request(uint64_t now)
     }
 }
 
+static void mkt_close_proc_pipes(void)
+{
+    if (g_mkt_proc_out_fd >= 0) { close(g_mkt_proc_out_fd); g_mkt_proc_out_fd = -1; }
+    if (g_mkt_proc_err_fd >= 0) { close(g_mkt_proc_err_fd); g_mkt_proc_err_fd = -1; }
+    if (g_mkt_proc_exec_fd >= 0) { close(g_mkt_proc_exec_fd); g_mkt_proc_exec_fd = -1; }
+}
+
+static void mkt_abort_proc(void)
+{
+    mkt_close_proc_pipes();
+    if (g_mkt_proc_pid > 0) {
+        kill(g_mkt_proc_pid, SIGKILL);
+        int st = 0;
+        while (waitpid(g_mkt_proc_pid, &st, 0) < 0 && errno == EINTR) {}
+        g_mkt_proc_pid = -1;
+    }
+    g_mkt_proc_kind = 0;
+    g_mkt_proc_exited = false;
+    g_mkt_proc_status = 0;
+    g_mkt_proc_out_len = 0;
+    g_mkt_proc_err_len = 0;
+    g_mkt_proc_exec_err = 0;
+}
+
+static void mkt_first_line(const uint8_t *a, size_t alen,
+                           const uint8_t *b, size_t blen,
+                           char *dst, size_t dst_cap)
+{
+    size_t pos = 0;
+    for (size_t i = 0; i < alen && pos + 1 < dst_cap; i++) {
+        if (a[i] == '\n' || a[i] == '\r') break;
+        dst[pos++] = (char)a[i];
+    }
+    if (pos == 0 && b != NULL) {
+        for (size_t i = 0; i < blen && pos + 1 < dst_cap; i++) {
+            if (b[i] == '\n' || b[i] == '\r') break;
+            dst[pos++] = (char)b[i];
+        }
+    }
+    dst[pos] = '\0';
+}
+
+static void mkt_finish_helper(uint64_t now)
+{
+    int kind = g_mkt_proc_kind;
+    int st = g_mkt_proc_status;
+    int exec_err = g_mkt_proc_exec_err;
+    size_t out_len = g_mkt_proc_out_len;
+    size_t err_len = g_mkt_proc_err_len;
+
+    mkt_close_proc_pipes();
+    g_mkt_proc_kind = 0;
+    g_mkt_proc_exited = false;
+    g_mkt_proc_status = 0;
+    g_mkt_proc_out_len = 0;
+    g_mkt_proc_err_len = 0;
+    g_mkt_proc_exec_err = 0;
+
+    uint64_t ok = 0;
+    if (exec_err != 0) {
+        if (kind == 1) {
+            fprintf(stderr, "[marketplace] pairing-code mint failed: %s\n", strerror(exec_err));
+        } else {
+            fprintf(stderr, "[marketplace] qrencode failed: %s\n", strerror(exec_err));
+        }
+    } else if (WIFEXITED(st) && WEXITSTATUS(st) == 0) {
+        exs_orch_arena_inp_reset(g_mkt_arena);
+        for (size_t i = 0; i < out_len; i++) {
+            exs_orch_arena_inp_push(g_mkt_arena, g_mkt_proc_out[i]);
+        }
+        ok = 1;
+    } else {
+        int code = WIFEXITED(st) ? WEXITSTATUS(st) : (WIFSIGNALED(st) ? -WTERMSIG(st) : -1);
+        char line[161];
+        if (kind == 1) {
+            mkt_first_line(g_mkt_proc_err, err_len, g_mkt_proc_out, out_len, line, sizeof(line));
+            fprintf(stderr, "[marketplace] pairing-code exited %d: %s\n", code, line);
+        } else {
+            mkt_first_line(g_mkt_proc_err, err_len, NULL, 0, line, sizeof(line));
+            fprintf(stderr, "[marketplace] qrencode exited %d: %s\n", code, line);
+        }
+    }
+
+    uint64_t next_act = MKT_ACT_NONE;
+    if (kind == 1) {
+        next_act = exs_orch_mkt_on_pairing_code_result(g_mkt, g_mkt_arena, ok, now);
+    } else if (kind == 2) {
+        next_act = exs_orch_mkt_on_qrencode_result(g_mkt, g_mkt_arena, ok, now);
+    }
+    mkt_handle_action(next_act, now);
+}
+
+static void mkt_start_helper(int kind, uint64_t now)
+{
+    mkt_abort_proc();
+
+    char ttl_buf[32];
+    char uri_buf[520];
+    char *argv_pair[8];
+    char *argv_qr[7];
+    char **argv = NULL;
+
+    if (kind == 1) {
+        int64_t ttl = g_cfg.mkt_pairing_ttl_sec > 0 ? g_cfg.mkt_pairing_ttl_sec : 600;
+        snprintf(ttl_buf, sizeof(ttl_buf), "%lld", (long long)ttl);
+        argv_pair[0] = (char *)g_cfg.mkt_pairing_code_bin;
+        argv_pair[1] = (char *)"--code-file";
+        argv_pair[2] = (char *)g_cfg.mkt_pairing_code_file;
+        argv_pair[3] = (char *)"--ttl-seconds";
+        argv_pair[4] = ttl_buf;
+        argv_pair[5] = (char *)"--digits";
+        argv_pair[6] = (char *)"6";
+        argv_pair[7] = NULL;
+        argv = argv_pair;
+    } else {
+        uint64_t ulen = exs_orch_mkt_uri_len(g_mkt);
+        if (ulen >= sizeof(uri_buf)) ulen = sizeof(uri_buf) - 1;
+        for (uint64_t i = 0; i < ulen; i++) {
+            uri_buf[i] = (char)exs_orch_mkt_uri_byte(g_mkt, i);
+        }
+        uri_buf[ulen] = '\0';
+        argv_qr[0] = (char *)g_cfg.mkt_qrencode_bin;
+        argv_qr[1] = (char *)"-t";
+        argv_qr[2] = (char *)"ASCII";
+        argv_qr[3] = (char *)"-m";
+        argv_qr[4] = (char *)"1";
+        argv_qr[5] = uri_buf;
+        argv_qr[6] = NULL;
+        argv = argv_qr;
+    }
+
+    int out_p[2] = { -1, -1 };
+    int err_p[2] = { -1, -1 };
+    int exc_p[2] = { -1, -1 };
+    if (pipe2(out_p, O_CLOEXEC) < 0 || pipe2(err_p, O_CLOEXEC) < 0 || pipe2(exc_p, O_CLOEXEC) < 0) {
+        int e = errno;
+        if (out_p[0] >= 0) { close(out_p[0]); close(out_p[1]); }
+        if (err_p[0] >= 0) { close(err_p[0]); close(err_p[1]); }
+        if (exc_p[0] >= 0) { close(exc_p[0]); close(exc_p[1]); }
+        fprintf(stderr, "[marketplace] %s failed: %s\n",
+                kind == 1 ? "pairing-code mint" : "qrencode", strerror(e));
+        uint64_t next_act = (kind == 1)
+            ? exs_orch_mkt_on_pairing_code_result(g_mkt, g_mkt_arena, 0u, now)
+            : exs_orch_mkt_on_qrencode_result(g_mkt, g_mkt_arena, 0u, now);
+        mkt_handle_action(next_act, now);
+        return;
+    }
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        int e = errno;
+        close(out_p[0]); close(out_p[1]);
+        close(err_p[0]); close(err_p[1]);
+        close(exc_p[0]); close(exc_p[1]);
+        fprintf(stderr, "[marketplace] %s failed: %s\n",
+                kind == 1 ? "pairing-code mint" : "qrencode", strerror(e));
+        uint64_t next_act = (kind == 1)
+            ? exs_orch_mkt_on_pairing_code_result(g_mkt, g_mkt_arena, 0u, now)
+            : exs_orch_mkt_on_qrencode_result(g_mkt, g_mkt_arena, 0u, now);
+        mkt_handle_action(next_act, now);
+        return;
+    }
+
+    if (pid == 0) {
+        /* Child: restore default signals, wire /dev/null stdin and stdout/stderr pipes. */
+        sigset_t empty;
+        sigemptyset(&empty);
+        sigprocmask(SIG_SETMASK, &empty, NULL);
+        signal(SIGINT, SIG_DFL);
+        signal(SIGTERM, SIG_DFL);
+        signal(SIGCHLD, SIG_DFL);
+        signal(SIGPIPE, SIG_DFL);
+
+        int devnull = open("/dev/null", O_RDONLY);
+        if (devnull >= 0) {
+            dup2(devnull, STDIN_FILENO);
+            if (devnull > STDERR_FILENO) close(devnull);
+        }
+        dup2(out_p[1], STDOUT_FILENO);
+        dup2(err_p[1], STDERR_FILENO);
+        close(out_p[0]); close(out_p[1]);
+        close(err_p[0]); close(err_p[1]);
+        close(exc_p[0]);
+        /* exc_p[1] has O_CLOEXEC, so it closes automatically on execvp success. */
+        execvp(argv[0], argv);
+        int e = errno;
+        ssize_t _w = write(exc_p[1], &e, sizeof(e));
+        (void)_w;
+        close(exc_p[1]);
+        _exit(127);
+    }
+
+    /* Parent */
+    close(out_p[1]);
+    close(err_p[1]);
+    close(exc_p[1]);
+    fcntl(out_p[0], F_SETFL, O_NONBLOCK);
+    fcntl(err_p[0], F_SETFL, O_NONBLOCK);
+    fcntl(exc_p[0], F_SETFL, O_NONBLOCK);
+
+    g_mkt_proc_pid = pid;
+    g_mkt_proc_kind = kind;
+    g_mkt_proc_out_fd = out_p[0];
+    g_mkt_proc_err_fd = err_p[0];
+    g_mkt_proc_exec_fd = exc_p[0];
+    g_mkt_proc_out_len = 0;
+    g_mkt_proc_err_len = 0;
+    g_mkt_proc_exec_err = 0;
+    g_mkt_proc_exited = false;
+    g_mkt_proc_status = 0;
+}
+
+static void mkt_drain_proc_fd(int *fdp, uint8_t *buf, size_t *lenp, size_t cap)
+{
+    if (*fdp < 0) return;
+    for (;;) {
+        uint8_t discard[256];
+        uint8_t *dst = (*lenp < cap) ? (buf + *lenp) : discard;
+        size_t want = (*lenp < cap) ? (cap - *lenp) : sizeof(discard);
+        ssize_t n = read(*fdp, dst, want);
+        if (n > 0) {
+            if (*lenp < cap) {
+                size_t add = (size_t)n;
+                if (*lenp + add > cap) add = cap - *lenp;
+                *lenp += add;
+            }
+        } else if (n == 0) {
+            close(*fdp);
+            *fdp = -1;
+            return;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            return;
+        } else if (errno == EINTR) {
+            continue;
+        } else {
+            close(*fdp);
+            *fdp = -1;
+            return;
+        }
+    }
+}
+
+static void mkt_drain_exec_fd(void)
+{
+    if (g_mkt_proc_exec_fd < 0) return;
+    int e = 0;
+    ssize_t n = read(g_mkt_proc_exec_fd, &e, sizeof(e));
+    if (n == (ssize_t)sizeof(e)) {
+        g_mkt_proc_exec_err = e;
+        close(g_mkt_proc_exec_fd);
+        g_mkt_proc_exec_fd = -1;
+    } else if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+        close(g_mkt_proc_exec_fd);
+        g_mkt_proc_exec_fd = -1;
+    }
+}
+
+static void mkt_maybe_finish_helper(uint64_t now)
+{
+    if (g_mkt_proc_kind == 0) return;
+    if (g_mkt_proc_pid > 0 && !g_mkt_proc_exited) {
+        int st = 0;
+        pid_t r = waitpid(g_mkt_proc_pid, &st, WNOHANG);
+        if (r == g_mkt_proc_pid) {
+            g_mkt_proc_exited = true;
+            g_mkt_proc_status = st;
+            g_mkt_proc_pid = -1;
+        }
+    }
+    if (g_mkt_proc_exited &&
+        g_mkt_proc_out_fd < 0 &&
+        g_mkt_proc_err_fd < 0 &&
+        g_mkt_proc_exec_fd < 0) {
+        mkt_finish_helper(now);
+    }
+}
+
 static void mkt_handle_action(uint64_t act, uint64_t now)
 {
     if (act == MKT_ACT_PUBLISH) {
         mkt_shm_write_payload();
     } else if (act == MKT_ACT_HTTP_GET) {
         mkt_start_http_request(now);
+    } else if (act == MKT_ACT_RUN_PAIRING) {
+        mkt_start_helper(1, now);
+    } else if (act == MKT_ACT_RUN_QRENCODE) {
+        mkt_start_helper(2, now);
     }
 }
 
@@ -1661,6 +1975,21 @@ static void mkt_tick(uint64_t now)
             mkt_load_local_files();
             uint64_t act = exs_orch_mkt_cycle_start_http(g_mkt, g_mkt_arena, now);
             mkt_handle_action(act, now);
+        }
+    } else if (phase == MKT_PHASE_MINT_CODE || phase == MKT_PHASE_QRENCODE) {
+        mkt_maybe_finish_helper(now);
+        if (g_mkt_proc_kind != 0) {
+            uint64_t dl = exs_orch_mkt_req_deadline_us(g_mkt);
+            if (dl != 0 && now >= dl) {
+                int kind = g_mkt_proc_kind;
+                mkt_abort_proc();
+                fprintf(stderr, "[marketplace] %s failed: timed out\n",
+                        kind == 1 ? "pairing-code mint" : "qrencode");
+                uint64_t next_act = (kind == 1)
+                    ? exs_orch_mkt_on_pairing_code_result(g_mkt, g_mkt_arena, 0u, now)
+                    : exs_orch_mkt_on_qrencode_result(g_mkt, g_mkt_arena, 0u, now);
+                mkt_handle_action(next_act, now);
+            }
         }
     } else {
         uint64_t dl = exs_orch_mkt_req_deadline_us(g_mkt);
@@ -1777,11 +2106,13 @@ int main(int argc, char **argv)
         } else {
             uint64_t pen = (g_cfg.mkt_pairing_code_bin && g_cfg.mkt_pairing_code_bin[0] &&
                             g_cfg.mkt_pairing_code_file && g_cfg.mkt_pairing_code_file[0]) ? 1u : 0u;
+            uint64_t qren = (g_cfg.mkt_qrencode_bin && g_cfg.mkt_qrencode_bin[0]) ? 1u : 0u;
             exs_orch_mkt_init(g_mkt,
                               (uint64_t)(g_cfg.mkt_poll_ms > 0 ? g_cfg.mkt_poll_ms : 1000),
                               (uint64_t)(g_cfg.mkt_offline_ms >= 0 ? g_cfg.mkt_offline_ms : 5000),
                               (uint64_t)(g_cfg.mkt_pairing_ttl_sec > 0 ? g_cfg.mkt_pairing_ttl_sec : 600),
                               pen);
+            exs_orch_mkt_set_qrencode_enabled(g_mkt, qren);
             exs_orch_mkt_url_clear(g_mkt);
             for (const char *p = g_cfg.mkt_bridge_url; p && *p; p++) {
                 exs_orch_mkt_url_push(g_mkt, (unsigned char)*p);
@@ -1842,9 +2173,9 @@ int main(int argc, char **argv)
             timeout_ms = (int)diff_ms;
         }
 
-        /* Build pollfd array: sig_pipe, optional exec_pipe, optional listen_fd, optional mkt_sock, clients. */
-        struct pollfd pfds[4 + MAX_CLIENTS];
-        int client_idx[4 + MAX_CLIENTS];
+        /* Build pollfd array: sig_pipe, exec_pipe, listen_fd, mkt_sock, 3 mkt_proc pipes, clients. */
+        struct pollfd pfds[7 + MAX_CLIENTS];
+        int client_idx[7 + MAX_CLIENTS];
         nfds_t nfds = 0;
 
         int sig_slot = (int)nfds;
@@ -1880,6 +2211,29 @@ int main(int argc, char **argv)
             nfds++;
         }
 
+        int mkt_pout_slot = -1, mkt_perr_slot = -1, mkt_pexc_slot = -1;
+        if (g_mkt_proc_out_fd >= 0 && !g_shutting_down) {
+            mkt_pout_slot = (int)nfds;
+            pfds[nfds].fd = g_mkt_proc_out_fd;
+            pfds[nfds].events = POLLIN;
+            client_idx[nfds] = -1;
+            nfds++;
+        }
+        if (g_mkt_proc_err_fd >= 0 && !g_shutting_down) {
+            mkt_perr_slot = (int)nfds;
+            pfds[nfds].fd = g_mkt_proc_err_fd;
+            pfds[nfds].events = POLLIN;
+            client_idx[nfds] = -1;
+            nfds++;
+        }
+        if (g_mkt_proc_exec_fd >= 0 && !g_shutting_down) {
+            mkt_pexc_slot = (int)nfds;
+            pfds[nfds].fd = g_mkt_proc_exec_fd;
+            pfds[nfds].events = POLLIN;
+            client_idx[nfds] = -1;
+            nfds++;
+        }
+
         for (int i = 0; i < MAX_CLIENTS; i++) {
             if (g_clients[i].fd >= 0) {
                 pfds[nfds].fd = g_clients[i].fd;
@@ -1910,6 +2264,18 @@ int main(int argc, char **argv)
             }
             if (mkt_slot >= 0 && pfds[mkt_slot].revents != 0) {
                 mkt_poll_events(pfds[mkt_slot].revents, clock_now_us());
+            }
+            if (mkt_pout_slot >= 0 && (pfds[mkt_pout_slot].revents & (POLLIN | POLLHUP | POLLERR))) {
+                mkt_drain_proc_fd(&g_mkt_proc_out_fd, g_mkt_proc_out, &g_mkt_proc_out_len, sizeof(g_mkt_proc_out));
+            }
+            if (mkt_perr_slot >= 0 && (pfds[mkt_perr_slot].revents & (POLLIN | POLLHUP | POLLERR))) {
+                mkt_drain_proc_fd(&g_mkt_proc_err_fd, g_mkt_proc_err, &g_mkt_proc_err_len, sizeof(g_mkt_proc_err));
+            }
+            if (mkt_pexc_slot >= 0 && (pfds[mkt_pexc_slot].revents & (POLLIN | POLLHUP | POLLERR))) {
+                mkt_drain_exec_fd();
+            }
+            if (g_mkt_proc_kind != 0) {
+                mkt_maybe_finish_helper(clock_now_us());
             }
             for (nfds_t i = 0; i < nfds; i++) {
                 int ci = client_idx[i];
@@ -2012,6 +2378,7 @@ int main(int argc, char **argv)
 
     close_control_socket();
     mkt_close_sock();
+    mkt_abort_proc();
     if (g_mkt_active) {
         mkt_shm_destroy();
         g_mkt_active = false;

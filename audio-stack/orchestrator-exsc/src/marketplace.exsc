@@ -25,12 +25,18 @@ firma MKT_PHASE_CAPS: u8 = 2;
 firma MKT_PHASE_SLOTS: u8 = 3;
 firma MKT_PHASE_EVENTS: u8 = 4;
 firma MKT_PHASE_MANIFEST: u8 = 5;
+firma MKT_PHASE_MINT_CODE: u8 = 6;
+firma MKT_PHASE_QRENCODE: u8 = 7;
 
 firma MKT_ACT_NONE: u8 = 0;
 firma MKT_ACT_HTTP_GET: u8 = 1;
 firma MKT_ACT_PUBLISH: u8 = 2;
+firma MKT_ACT_RUN_PAIRING_CODE: u8 = 3;
+firma MKT_ACT_RUN_QRENCODE: u8 = 4;
 
 firma MKT_HTTP_TIMEOUT_US: u64 = 2000000;
+firma MKT_PROC_TIMEOUT_US: u64 = 5000000;
+firma MKT_QR_MAX: mensura = 8192;
 
 structura MktState {
     bridge_url: acies<u8, 256>
@@ -47,6 +53,7 @@ structura MktState {
     offline_timeout_ms: u64
     pairing_ttl_sec: u64
     pairing_enabled: u8
+    qrencode_enabled: u8
 
     phase: u8
     has_last_online: u8
@@ -64,6 +71,9 @@ structura MktState {
     code_expires_us: u64
     uri_buf: acies<u8, 512>
     uri_len: mensura
+    has_qr: u8
+    qr_buf: acies<u8, 8192>
+    qr_len: mensura
 
     node_library: u32
     node_library_arr: u32
@@ -125,7 +135,8 @@ functio mkt_new_str_from_slice(a: &mutabilis JsonArena, off: u32, len: u32) -> u
 //   19="active", 20="source", 21="local", 22="status", 23="code",
 //   24="uri", 25="ok", 26="err", 27="data",
 //   28="bridge JSON decode failed: ",
-//   29="unsupported bridge URL: "
+//   29="unsupported bridge URL: ",
+//   30="qr", 31="format", 32="matrix-v1", 33="modules"
 functio mkt_str_push7(a: &mutabilis JsonArena, w: u64, n: mensura) -> u8 {
     mutabilis cur: u64 = w;
     mutabilis i: mensura = 0;
@@ -169,6 +180,10 @@ functio mkt_push_lit(a: &mutabilis JsonArena, code: mensura) -> u32 {
     si code eq 27 { firma _p0 = mkt_str_push7(a, 1635017060, 4); }
     si code eq 28 { firma _p0 = mkt_str_push7(a, 9118693995410018, 7); firma _p7 = mkt_str_push7(a, 28539062563328842, 7); firma _p14 = mkt_str_push7(a, 27415362067001187, 7); firma _p21 = mkt_str_push7(a, 35435164560489, 6); }
     si code eq 29 { firma _p0 = mkt_str_push7(a, 31367350724030069, 7); firma _p7 = mkt_str_push7(a, 32196038607860850, 7); firma _p14 = mkt_str_push7(a, 23174545718862953, 7); firma _p21 = mkt_str_push7(a, 2112076, 3); }
+    si code eq 30 { firma _p0 = mkt_str_push7(a, 29297, 2); }
+    si code eq 31 { firma _p0 = mkt_str_push7(a, 127961796865894, 6); }
+    si code eq 32 { firma _p0 = mkt_str_push7(a, 12798768239108461, 7); firma _p7 = mkt_str_push7(a, 12662, 2); }
+    si code eq 33 { firma _p0 = mkt_str_push7(a, 32481138822115181, 7); }
     redde off;
 }
 
@@ -225,6 +240,7 @@ functio mkt_init(
     (*st).offline_timeout_ms = offline_ms;
     (*st).pairing_ttl_sec = pairing_ttl_sec;
     (*st).pairing_enabled = pairing_enabled;
+    (*st).qrencode_enabled = 0;
 
     (*st).phase = MKT_PHASE_IDLE;
     (*st).has_last_online = 0;
@@ -238,6 +254,8 @@ functio mkt_init(
     (*st).code_len = 0;
     (*st).code_expires_us = 0;
     (*st).uri_len = 0;
+    (*st).has_qr = 0;
+    (*st).qr_len = 0;
 
     (*st).node_library = JSON_NONE;
     (*st).node_library_arr = JSON_NONE;
@@ -248,6 +266,11 @@ functio mkt_init(
     (*st).node_slots = JSON_NONE;
     (*st).node_events = JSON_NONE;
     (*st).node_bridge_manifest = JSON_NONE;
+    redde 1;
+}
+
+functio mkt_set_qrencode_enabled(st: &mutabilis MktState, enabled: u8) -> u8 {
+    (*st).qrencode_enabled = enabled;
     redde 1;
 }
 
@@ -533,19 +556,89 @@ functio mkt_pairing_active(a: &mutabilis JsonArena, status_node: u32) -> u8 {
 }
 
 functio mkt_set_pairing_code(st: &mutabilis MktState, a: &mutabilis JsonArena, now_us: u64) -> u8 {
-    (*st).code_len = 0;
-    mutabilis i: mensura = 0;
-    dum i lt (*a).inp_len et i lt 64 terminus 64 {
-        firma b: u8 = (*a).inp[i];
+    mutabilis first_len: mensura = 0;
+    dum first_len lt (*a).inp_len et first_len lt 64 terminus 64 {
+        firma b: u8 = (*a).inp[first_len];
         si b eq 10 vel b eq 13 { rumpe; }
-        (*st).code_buf[(*st).code_len] = b;
-        (*st).code_len = (*st).code_len + 1;
+        first_len = first_len + 1;
+    }
+    si first_len eq 0 { redde 0; }
+    mutabilis i: mensura = 0;
+    dum i lt first_len terminus 64 {
+        (*st).code_buf[i] = (*a).inp[i];
         i = i + 1;
     }
-    si (*st).code_len eq 0 { redde 0; }
+    (*st).code_len = first_len;
     (*st).has_code = 1;
     (*st).code_expires_us = now_us + (*st).pairing_ttl_sec * 1000000;
+    (*st).has_qr = 0;
+    (*st).qr_len = 0;
     redde mkt_build_pairing_uri(st);
+}
+
+functio mkt_is_space(b: u8) -> u8 {
+    si b eq 32 vel b eq 9 vel b eq 13 vel b eq 11 vel b eq 12 {
+        redde 1;
+    }
+    redde 0;
+}
+
+// Mirrors Haskell normalizeQrAscii / lineToModules:
+// Split stdout on '\n', convert each 2-char cell to '0' if all whitespace else '1',
+// drop empty rows, store rows separated by '\n' in st.qr_buf.
+functio mkt_parse_qr_ascii(st: &mutabilis MktState, a: &mutabilis JsonArena) -> u8 {
+    (*st).has_qr = 0;
+    (*st).qr_len = 0;
+    mutabilis pos: mensura = 0;
+    mutabilis row_count: mensura = 0;
+    dum pos lt (*a).inp_len terminus 16384 {
+        mutabilis line_end: mensura = pos;
+        dum line_end lt (*a).inp_len terminus 16384 {
+            si (*a).inp[line_end] eq 10 { rumpe; }
+            line_end = line_end + 1;
+        }
+        si line_end gt pos {
+            si row_count gt 0 {
+                si (*st).qr_len ge MKT_QR_MAX {
+                    (*st).qr_len = 0;
+                    redde 0;
+                }
+                (*st).qr_buf[(*st).qr_len] = 10;
+                (*st).qr_len = (*st).qr_len + 1;
+            }
+            mutabilis c: mensura = pos;
+            dum c lt line_end terminus 16384 {
+                firma b0: u8 = (*a).inp[c];
+                mutabilis sp: u8 = mkt_is_space(b0);
+                si c + 1 lt line_end {
+                    firma b1: u8 = (*a).inp[c + 1];
+                    si mkt_is_space(b1) eq 0 { sp = 0; }
+                    c = c + 2;
+                } aliter {
+                    c = c + 1;
+                }
+                si (*st).qr_len ge MKT_QR_MAX {
+                    (*st).qr_len = 0;
+                    redde 0;
+                }
+                mutabilis bit: u8 = 49;
+                si sp ne 0 { bit = 48; }
+                (*st).qr_buf[(*st).qr_len] = bit;
+                (*st).qr_len = (*st).qr_len + 1;
+            }
+            row_count = row_count + 1;
+        }
+        pos = line_end;
+        si pos lt (*a).inp_len et (*a).inp[pos] eq 10 {
+            pos = pos + 1;
+        }
+    }
+    si row_count eq 0 {
+        (*st).qr_len = 0;
+        redde 0;
+    }
+    (*st).has_qr = 1;
+    redde 1;
 }
 
 // ============================================================================
@@ -737,6 +830,29 @@ functio mkt_build_online_snapshot(
     }
     firma _p2 = mkt_obj_put_lit(a, p_obj, 23, v_code);
     firma _p3 = mkt_obj_put_lit(a, p_obj, 24, v_uri);
+    si (*st).has_code ne 0 et (*st).has_qr ne 0 et (*st).qr_len gt 0 {
+        firma qr_obj: u32 = json_new_object(a);
+        firma v_fmt: u32 = mkt_new_lit_str(a, 32);
+        firma v_mods: u32 = json_new_array(a);
+        mutabilis qp: mensura = 0;
+        dum qp lt (*st).qr_len terminus 8192 {
+            firma roff: u32 = mkt_str_begin(a);
+            dum qp lt (*st).qr_len terminus 8192 {
+                firma qb: u8 = (*st).qr_buf[qp];
+                qp = qp + 1;
+                si qb eq 10 { rumpe; }
+                firma _qx = mkt_str_push(a, qb);
+            }
+            firma rlen: u32 = ((*a).str_len sicut u32) - roff;
+            si rlen gt 0 {
+                firma rnode: u32 = mkt_new_str_from_slice(a, roff, rlen);
+                firma _qa = json_array_push(a, v_mods, rnode);
+            }
+        }
+        firma _q1 = mkt_obj_put_lit(a, qr_obj, 31, v_fmt);
+        firma _q2 = mkt_obj_put_lit(a, qr_obj, 33, v_mods);
+        firma _q3 = mkt_obj_put_lit(a, p_obj, 30, qr_obj);
+    }
 
     firma _1 = mkt_obj_put_lit(a, root, 1, v_ver);
     firma _2 = mkt_obj_put_lit(a, root, 2, v_mode);
@@ -803,6 +919,64 @@ functio mkt_parse_http_json_or_err(a: &mutabilis JsonArena, ok: u8) -> u32 {
     redde mkt_make_err_obj(a, eoff, elen);
 }
 
+functio mkt_start_caps(st: &mutabilis MktState, now_us: u64) -> u8 {
+    (*st).phase = MKT_PHASE_CAPS;
+    firma _req = mkt_build_request(st, MKT_PHASE_CAPS);
+    (*st).req_deadline_us = now_us + MKT_HTTP_TIMEOUT_US;
+    redde MKT_ACT_HTTP_GET;
+}
+
+functio mkt_after_pairing_status(
+    st: &mutabilis MktState,
+    a: &mutabilis JsonArena,
+    now_us: u64
+) -> u8 {
+    mutabilis cache_valid: u8 = 0;
+    si (*st).has_code ne 0 et now_us lt (*st).code_expires_us {
+        cache_valid = 1;
+    }
+    si cache_valid eq 0 et (*st).pairing_enabled ne 0 {
+        si mkt_pairing_active(a, (*st).node_pairing) eq 0 {
+            (*st).phase = MKT_PHASE_MINT_CODE;
+            (*st).req_deadline_us = now_us + MKT_PROC_TIMEOUT_US;
+            redde MKT_ACT_RUN_PAIRING_CODE;
+        }
+    }
+    redde mkt_start_caps(st, now_us);
+}
+
+functio mkt_on_pairing_code_result(
+    st: &mutabilis MktState,
+    a: &mutabilis JsonArena,
+    ok: u8,
+    now_us: u64
+) -> u8 {
+    si (*st).phase ne MKT_PHASE_MINT_CODE { redde MKT_ACT_NONE; }
+    si ok ne 0 {
+        si mkt_set_pairing_code(st, a, now_us) ne 0 {
+            si (*st).qrencode_enabled ne 0 {
+                (*st).phase = MKT_PHASE_QRENCODE;
+                (*st).req_deadline_us = now_us + MKT_PROC_TIMEOUT_US;
+                redde MKT_ACT_RUN_QRENCODE;
+            }
+        }
+    }
+    redde mkt_start_caps(st, now_us);
+}
+
+functio mkt_on_qrencode_result(
+    st: &mutabilis MktState,
+    a: &mutabilis JsonArena,
+    ok: u8,
+    now_us: u64
+) -> u8 {
+    si (*st).phase ne MKT_PHASE_QRENCODE { redde MKT_ACT_NONE; }
+    si ok ne 0 {
+        firma _q = mkt_parse_qr_ascii(st, a);
+    }
+    redde mkt_start_caps(st, now_us);
+}
+
 functio mkt_on_http_response(
     st: &mutabilis MktState,
     a: &mutabilis JsonArena,
@@ -833,10 +1007,7 @@ functio mkt_on_http_response(
         (*st).has_last_online = 1;
         (*st).last_online_us = now_us;
         (*st).node_pairing = parsed;
-        (*st).phase = MKT_PHASE_CAPS;
-        firma _req = mkt_build_request(st, MKT_PHASE_CAPS);
-        (*st).req_deadline_us = now_us + MKT_HTTP_TIMEOUT_US;
-        redde MKT_ACT_HTTP_GET;
+        redde mkt_after_pairing_status(st, a, now_us);
     }
 
     si (*st).phase eq MKT_PHASE_CAPS {

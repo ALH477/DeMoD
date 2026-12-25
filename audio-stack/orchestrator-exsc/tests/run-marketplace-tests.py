@@ -159,6 +159,66 @@ def build_cases():
         "A 0",
     ])
 
+    # 8. Pairing-code mint + qrencode + cache + expiry + failure preservation
+    add("pairing-mint-qr-cache-expiry", [
+        "I 200 5000 10 1",
+        "Q 1",
+        "U http://127.0.0.1:7635",
+        # Cycle 1: pairing.active=false -> triggers MKT_ACT_RUN_PAIRING_CODE (3)
+        "B", "M 0", "G 0",
+        "S 1000000",
+        "R 1 1001000 " + hdr + '{"pairing":{"active":false}}',
+        # Pairing helper returns code -> triggers MKT_ACT_RUN_QRENCODE (4)
+        r"K 1 1002000 482910\n",
+        # qrencode returns ASCII matrix -> transitions to CAPS
+        r"Z 1 1003000   ##  \n##  ##\n",
+        "R 1 1004000 " + hdr + '{}',
+        "R 1 1005000 " + hdr + '{}',
+        "R 1 1006000 " + hdr + '{}',
+        "R 1 1007000 " + hdr + '{}',
+        # Cycle 2 at t=5s (< 11.002s expiry): cached, skips minting -> straight to CAPS
+        "B", "M 0", "G 0",
+        "S 5000000",
+        "R 1 5001000 " + hdr + '{"pairing":{"active":false}}',
+        "R 1 5002000 " + hdr + '{}',
+        "R 1 5003000 " + hdr + '{}',
+        "R 1 5004000 " + hdr + '{}',
+        "R 1 5005000 " + hdr + '{}',
+        # Cycle 3 at t=12s (>= 11.002s expiry): re-mints, mint fails -> preserves cached code & QR
+        "B", "M 0", "G 0",
+        "S 12000000",
+        "R 1 12001000 " + hdr + '{"pairing":{"active":false}}',
+        "K 0 12002000",
+        "R 1 12003000 " + hdr + '{}',
+        "R 1 12004000 " + hdr + '{}',
+        "R 1 12005000 " + hdr + '{}',
+        "R 1 12006000 " + hdr + '{}',
+        # Cycle 4 at t=13s (still expired): re-mints new code 999888, qrencode fails -> new code without qr
+        "B", "M 0", "G 0",
+        "S 13000000",
+        "R 1 13001000 " + hdr + '{"pairing":{"active":false}}',
+        r"K 1 13002000 999888\n",
+        "Z 0 13003000",
+        "R 1 13004000 " + hdr + '{}',
+        "R 1 13005000 " + hdr + '{}',
+        "R 1 13006000 " + hdr + '{}',
+        "R 1 13007000 " + hdr + '{}',
+    ], None)
+
+    # 9. Pairing active=true skips minting even when pairing_enabled=1
+    add("pairing-active-skips-mint", [
+        "I 200 5000 600 1",
+        "Q 1",
+        "U http://127.0.0.1:7635",
+        "B", "M 0", "G 0",
+        "S 1000000",
+        "R 1 1001000 " + hdr + '{"data":{"pairing":{"active":true}}}',
+        "R 1 1002000 " + hdr + '{}',
+        "R 1 1003000 " + hdr + '{}',
+        "R 1 1004000 " + hdr + '{}',
+        "R 1 1005000 " + hdr + '{}',
+    ], None)
+
     return cases
 
 
@@ -210,6 +270,34 @@ def main():
                   or pay["pairing"]["code"] != "123456"
                   or pay["pairing"]["uri"] != "demod://pair?bridge=http%3A%2F%2F127.0.0.1%3A7635%2Fbase%2F&code=123456"):
                 print(f"FAIL [{name}]: payload={pay}")
+                ok = False
+
+        elif name == "pairing-mint-qr-cache-expiry":
+            acts = [l for l in out_c if l.startswith("ACT ")]
+            uris = [l for l in out_c if l.startswith("URI ")]
+            pays = [json.loads(l[4:]) for l in out_c if l.startswith("PAY ")]
+            exp_uri1 = "demod://pair?bridge=http%3A%2F%2F127.0.0.1%3A7635&code=482910"
+            exp_uri2 = "demod://pair?bridge=http%3A%2F%2F127.0.0.1%3A7635&code=999888"
+            exp_qr = {"format": "matrix-v1", "modules": ["010", "101"]}
+            if (len(pays) != 4
+                or "ACT 3 6 0 0" not in acts
+                or "ACT 4 7 0 0" not in acts
+                or uris != [f"URI {exp_uri1}", f"URI {exp_uri2}"]
+                or pays[0]["pairing"] != {"code": "482910", "qr": exp_qr, "status": {"pairing": {"active": False}}, "uri": exp_uri1}
+                or pays[1]["pairing"] != pays[0]["pairing"]
+                or pays[2]["pairing"] != pays[0]["pairing"]
+                or pays[3]["pairing"] != {"code": "999888", "status": {"pairing": {"active": False}}, "uri": exp_uri2}
+                or "qr" in pays[3]["pairing"]):
+                print(f"FAIL [{name}]: acts={acts} uris={uris} pays={pays}")
+                ok = False
+        elif name == "pairing-active-skips-mint":
+            acts = [l for l in out_c if l.startswith("ACT ")]
+            pays = [json.loads(l[4:]) for l in out_c if l.startswith("PAY ")]
+            if (any(a.startswith("ACT 3 ") or a.startswith("ACT 4 ") for a in acts)
+                or len(pays) != 1
+                or pays[0]["pairing"]["code"] is not None
+                or "qr" in pays[0]["pairing"]):
+                print(f"FAIL [{name}]: acts={acts} pays={pays}")
                 ok = False
 
         if ok and opts.ref:
