@@ -19,7 +19,7 @@ functio jt_emit_out(s: Scriptor, a: &mutabilis JsonArena) -> mensura {
     per i in 0..n {
         w = w + s.scribe_octeto((*a).out_buf[i]);
     }
-    w = w + s.scribe_octeto(10);
+    w = w + s.scribe("\n");
     redde w;
 }
 
@@ -29,7 +29,7 @@ functio jt_emit_err(s: Scriptor, a: &mutabilis JsonArena) -> mensura {
     per i in 0..n {
         w = w + s.scribe_octeto((*a).err_buf[i]);
     }
-    w = w + s.scribe_octeto(10);
+    w = w + s.scribe("\n");
     redde w;
 }
 

@@ -137,7 +137,7 @@ functio btl_handle_line(
         firma _b = bt_init(cur);
         firma _o = s.scribe_octeto(79);
         firma _k = s.scribe_octeto(75);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -151,7 +151,7 @@ functio btl_handle_line(
         firma _0 = s.scribe_octeto(87);
         firma _1 = s.scribe_octeto(32);
         firma _2 = btl_write_u64(s, w sicut u64);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -163,7 +163,7 @@ functio btl_handle_line(
         firma _0 = s.scribe_octeto(67);
         firma _1 = s.scribe_octeto(32);
         firma _2 = btl_write_u64(s, cc sicut u64);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -177,7 +177,7 @@ functio btl_handle_line(
         }
         firma _o = s.scribe_octeto(79);
         firma _k = s.scribe_octeto(75);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -202,7 +202,7 @@ functio btl_handle_line(
             }
             i = i + 1;
         }
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 

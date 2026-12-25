@@ -225,7 +225,7 @@ functio st_emit_health(s: Scriptor, st: &mutabilis SupState, now_us: u64) -> men
     w = w + st_write_u64(s, (*st).spec_gen sicut u64);
     w = w + s.scribe(" next_wakeup_us=");
     w = w + st_write_u64(s, (*st).next_wakeup_us);
-    w = w + s.scribe_octeto(10);
+    w = w + s.scribe("\n");
     redde w;
 }
 

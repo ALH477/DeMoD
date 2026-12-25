@@ -159,643 +159,122 @@ functio ctl_reset_out(out: &mutabilis ControlOut) -> mensura {
 // String literal table & JSON builder helpers
 // ============================================================================
 
-functio ctl_push_lit_1(a: &mutabilis JsonArena, code: mensura) -> u32 {
-    si code eq 1 { // "v"
-        firma _0 = json_str_push(a, 118);
-        redde 1;
-    }
-    si code eq 2 { // "id"
-        firma _0 = json_str_push(a, 105) + json_str_push(a, 100);
-        redde 2;
-    }
-    si code eq 3 { // "ok"
-        firma _0 = json_str_push(a, 111) + json_str_push(a, 107);
-        redde 2;
-    }
-    si code eq 4 { // "data"
-        firma _0 = json_str_push(a, 100) + json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 97);
-        redde 4;
-    }
-    si code eq 5 { // "err"
-        firma _0 = json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 114);
-        redde 3;
-    }
-    si code eq 6 { // "op"
-        firma _0 = json_str_push(a, 111) + json_str_push(a, 112);
-        redde 2;
-    }
-    si code eq 7 { // "verb"
-        firma _0 = json_str_push(a, 118) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 98);
-        redde 4;
-    }
-    si code eq 8 { // "args"
-        firma _0 = json_str_push(a, 97) + json_str_push(a, 114) + json_str_push(a, 103) + json_str_push(a, 115);
-        redde 4;
-    }
-    si code eq 9 { // "pong"
-        firma _0 = json_str_push(a, 112) + json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 103);
-        redde 4;
-    }
-    si code eq 10 { // "queued"
-        firma _0 = json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 101) + json_str_push(a, 117) + json_str_push(a, 101) + json_str_push(a, 100);
-        redde 6;
-    }
-    si code eq 11 { // "alive"
-        firma _0 = json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 105) + json_str_push(a, 118) + json_str_push(a, 101);
-        redde 5;
-    }
-    si code eq 12 { // "callbacks"
-        firma _0 = json_str_push(a, 99) + json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 108) + json_str_push(a, 98) + json_str_push(a, 97);
-        firma _6 = json_str_push(a, 99) + json_str_push(a, 107) + json_str_push(a, 115);
-        redde 9;
-    }
-    si code eq 13 { // "xruns"
-        firma _0 = json_str_push(a, 120) + json_str_push(a, 114) + json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 115);
-        redde 5;
-    }
-    si code eq 14 { // "cpu_load"
-        firma _0 = json_str_push(a, 99) + json_str_push(a, 112) + json_str_push(a, 117) + json_str_push(a, 95) + json_str_push(a, 108) + json_str_push(a, 111);
-        firma _6 = json_str_push(a, 97) + json_str_push(a, 100);
-        redde 8;
-    }
-    si code eq 15 { // "hb_us"
-        firma _0 = json_str_push(a, 104) + json_str_push(a, 98) + json_str_push(a, 95) + json_str_push(a, 117) + json_str_push(a, 115);
-        redde 5;
-    }
-    si code eq 16 { // "now_us"
-        firma _0 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 119) + json_str_push(a, 95) + json_str_push(a, 117) + json_str_push(a, 115);
-        redde 6;
-    }
-    si code eq 17 { // "children"
-        firma _0 = json_str_push(a, 99) + json_str_push(a, 104) + json_str_push(a, 105) + json_str_push(a, 108) + json_str_push(a, 100) + json_str_push(a, 114);
-        firma _6 = json_str_push(a, 101) + json_str_push(a, 110);
-        redde 8;
-    }
-    si code eq 18 { // "setup_complete"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 117) + json_str_push(a, 112) + json_str_push(a, 95);
-        firma _6 = json_str_push(a, 99) + json_str_push(a, 111) + json_str_push(a, 109) + json_str_push(a, 112) + json_str_push(a, 108) + json_str_push(a, 101);
-        firma _12 = json_str_push(a, 116) + json_str_push(a, 101);
-        redde 14;
-    }
-    si code eq 19 { // "name"
-        firma _0 = json_str_push(a, 110) + json_str_push(a, 97) + json_str_push(a, 109) + json_str_push(a, 101);
-        redde 4;
-    }
-    si code eq 20 { // "status"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 117) + json_str_push(a, 115);
-        redde 6;
-    }
-    si code eq 21 { // "restarts"
-        firma _0 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 97) + json_str_push(a, 114);
-        firma _6 = json_str_push(a, 116) + json_str_push(a, 115);
-        redde 8;
-    }
-    si code eq 22 { // "uptime_us"
-        firma _0 = json_str_push(a, 117) + json_str_push(a, 112) + json_str_push(a, 116) + json_str_push(a, 105) + json_str_push(a, 109) + json_str_push(a, 101);
-        firma _6 = json_str_push(a, 95) + json_str_push(a, 117) + json_str_push(a, 115);
-        redde 9;
-    }
-    si code eq 23 { // "count"
-        firma _0 = json_str_push(a, 99) + json_str_push(a, 111) + json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 116);
-        redde 5;
-    }
-    si code eq 24 { // "bypass_mask"
-        firma _0 = json_str_push(a, 98) + json_str_push(a, 121) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 115) + json_str_push(a, 115);
-        firma _6 = json_str_push(a, 95) + json_str_push(a, 109) + json_str_push(a, 97) + json_str_push(a, 115) + json_str_push(a, 107);
-        redde 11;
-    }
-    si code eq 25 { // "slots"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 115);
-        redde 5;
-    }
-    si code eq 26 { // "slot"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116);
-        redde 4;
-    }
-    si code eq 27 { // "loaded"
-        firma _0 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 101) + json_str_push(a, 100);
-        redde 6;
-    }
-    si code eq 28 { // "path"
-        firma _0 = json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 104);
-        redde 4;
-    }
-    si code eq 29 { // "bypassed"
-        firma _0 = json_str_push(a, 98) + json_str_push(a, 121) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 115) + json_str_push(a, 115);
-        firma _6 = json_str_push(a, 101) + json_str_push(a, 100);
-        redde 8;
-    }
-    si code eq 30 { // "value"
-        firma _0 = json_str_push(a, 118) + json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 117) + json_str_push(a, 101);
-        redde 5;
-    }
-    si code eq 31 { // "restart_rt"
-        firma _0 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 97) + json_str_push(a, 114);
-        firma _6 = json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 114) + json_str_push(a, 116);
-        redde 10;
-    }
-    si code eq 32 { // "on"
-        firma _0 = json_str_push(a, 111) + json_str_push(a, 110);
-        redde 2;
-    }
-    si code eq 33 { // "idx"
-        firma _0 = json_str_push(a, 105) + json_str_push(a, 100) + json_str_push(a, 120);
-        redde 3;
-    }
-    si code eq 34 { // "bpm"
-        firma _0 = json_str_push(a, 98) + json_str_push(a, 112) + json_str_push(a, 109);
-        redde 3;
-    }
-    si code eq 35 { // "gain"
-        firma _0 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110);
-        redde 4;
-    }
-    si code eq 36 { // "mode"
-        firma _0 = json_str_push(a, 109) + json_str_push(a, 111) + json_str_push(a, 100) + json_str_push(a, 101);
-        redde 4;
-    }
-    si code eq 37 { // "note"
-        firma _0 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101);
-        redde 4;
-    }
-    si code eq 38 { // "velocity"
-        firma _0 = json_str_push(a, 118) + json_str_push(a, 101) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 99) + json_str_push(a, 105);
-        firma _6 = json_str_push(a, 116) + json_str_push(a, 121);
-        redde 8;
-    }
-    si code eq 39 { // "pan"
-        firma _0 = json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 110);
-        redde 3;
-    }
-    si code eq 40 { // "starting"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 97) + json_str_push(a, 114) + json_str_push(a, 116) + json_str_push(a, 105);
-        firma _6 = json_str_push(a, 110) + json_str_push(a, 103);
-        redde 8;
-    }
-    si code eq 41 { // "running"
-        firma _0 = json_str_push(a, 114) + json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 110) + json_str_push(a, 105) + json_str_push(a, 110);
-        firma _6 = json_str_push(a, 103);
-        redde 7;
-    }
-    si code eq 42 { // "stopped"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 111) + json_str_push(a, 112) + json_str_push(a, 112) + json_str_push(a, 101);
-        firma _6 = json_str_push(a, 100);
-        redde 7;
-    }
-    si code eq 43 { // "failed"
-        firma _0 = json_str_push(a, 102) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 108) + json_str_push(a, 101) + json_str_push(a, 100);
-        redde 6;
-    }
-    si code eq 44 { // "restarting"
-        firma _0 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 97) + json_str_push(a, 114);
-        firma _6 = json_str_push(a, 116) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 103);
-        redde 10;
-    }
-    si code eq 45 { // "sum"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 117) + json_str_push(a, 109);
-        redde 3;
-    }
-    si code eq 46 { // "dry"
-        firma _0 = json_str_push(a, 100) + json_str_push(a, 114) + json_str_push(a, 121);
-        redde 3;
-    }
-    si code eq 47 { // "synth-only"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 45);
-        firma _6 = json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 108) + json_str_push(a, 121);
-        redde 10;
-    }
-    si code eq 48 { // "synth"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104);
-        redde 5;
-    }
-    si code eq 49 { // "instrument:"
-        firma _0 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 114) + json_str_push(a, 117);
-        firma _6 = json_str_push(a, 109) + json_str_push(a, 101) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 58);
-        redde 11;
-    }
-    si code eq 50 { // "ping"
-        firma _0 = json_str_push(a, 112) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 103);
-        redde 4;
-    }
-    si code eq 51 { // "get_health"
-        firma _0 = json_str_push(a, 103) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 104) + json_str_push(a, 101);
-        firma _6 = json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 116) + json_str_push(a, 104);
-        redde 10;
-    }
-    si code eq 52 { // "list_slots"
-        firma _0 = json_str_push(a, 108) + json_str_push(a, 105) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115);
-        firma _6 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 115);
-        redde 10;
-    }
-    si code eq 53 { // "load_fx"
-        firma _0 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 95) + json_str_push(a, 102);
-        firma _6 = json_str_push(a, 120);
-        redde 7;
-    }
-    si code eq 54 { // "unload_fx"
-        firma _0 = json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100);
-        firma _6 = json_str_push(a, 95) + json_str_push(a, 102) + json_str_push(a, 120);
-        redde 9;
-    }
-    si code eq 55 { // "bypass_fx"
-        firma _0 = json_str_push(a, 98) + json_str_push(a, 121) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 115) + json_str_push(a, 115);
-        firma _6 = json_str_push(a, 95) + json_str_push(a, 102) + json_str_push(a, 120);
-        redde 9;
-    }
-    si code eq 56 { // "set_param"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 112) + json_str_push(a, 97);
-        firma _6 = json_str_push(a, 114) + json_str_push(a, 97) + json_str_push(a, 109);
-        redde 9;
-    }
-    si code eq 57 { // "set_bpm"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 98) + json_str_push(a, 112);
-        firma _6 = json_str_push(a, 109);
-        redde 7;
-    }
-    si code eq 58 { // "set_gain"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 103) + json_str_push(a, 97);
-        firma _6 = json_str_push(a, 105) + json_str_push(a, 110);
-        redde 8;
-    }
-    si code eq 59 { // "synth.load"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100);
-        redde 10;
-    }
-    si code eq 60 { // "synth.unload"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100);
-        redde 12;
-    }
-    si code eq 61 { // "synth.mode"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 109) + json_str_push(a, 111) + json_str_push(a, 100) + json_str_push(a, 101);
-        redde 10;
-    }
-    si code eq 62 { // "synth.gain"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110);
-        redde 10;
-    }
-    si code eq 63 { // "synth.note_on"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 95) + json_str_push(a, 111);
-        firma _12 = json_str_push(a, 110);
-        redde 13;
-    }
-    si code eq 64 { // "synth.note_off"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 95) + json_str_push(a, 111);
-        firma _12 = json_str_push(a, 102) + json_str_push(a, 102);
-        redde 14;
-    }
-    si code eq 65 { // "synth.all_notes_off"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 108) + json_str_push(a, 95) + json_str_push(a, 110) + json_str_push(a, 111);
-        firma _12 = json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 95) + json_str_push(a, 111) + json_str_push(a, 102);
-        firma _18 = json_str_push(a, 102);
-        redde 19;
-    }
-    si code eq 66 { // "set_slot_gain"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
-        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105);
-        firma _12 = json_str_push(a, 110);
-        redde 13;
-    }
-    si code eq 67 { // "set_slot_pan"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
-        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 110);
-        redde 12;
-    }
-    si code eq 68 { // "set_slot_mute"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
-        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 109) + json_str_push(a, 117) + json_str_push(a, 116);
-        firma _12 = json_str_push(a, 101);
-        redde 13;
-    }
-    si code eq 69 { // "set_slot_solo"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
-        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 111) + json_str_push(a, 108);
-        firma _12 = json_str_push(a, 111);
-        redde 13;
-    }
-    redde 0;
-}
-
-functio ctl_push_lit_2(a: &mutabilis JsonArena, code: mensura) -> u32 {
-    si code eq 70 { // "parse: "
-        firma _0 = json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 114) + json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 58);
-        firma _6 = json_str_push(a, 32);
-        redde 7;
-    }
-    si code eq 71 { // "request must be a JSON object"
-        firma _0 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 101) + json_str_push(a, 115);
-        firma _6 = json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 109) + json_str_push(a, 117) + json_str_push(a, 115) + json_str_push(a, 116);
-        firma _12 = json_str_push(a, 32) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 32);
-        firma _18 = json_str_push(a, 74) + json_str_push(a, 83) + json_str_push(a, 79) + json_str_push(a, 78) + json_str_push(a, 32) + json_str_push(a, 111);
-        firma _24 = json_str_push(a, 98) + json_str_push(a, 106) + json_str_push(a, 101) + json_str_push(a, 99) + json_str_push(a, 116);
-        redde 29;
-    }
-    si code eq 72 { // "missing op"
-        firma _0 = json_str_push(a, 109) + json_str_push(a, 105) + json_str_push(a, 115) + json_str_push(a, 115) + json_str_push(a, 105) + json_str_push(a, 110);
-        firma _6 = json_str_push(a, 103) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 112);
-        redde 10;
-    }
-    si code eq 73 { // "unknown op: "
-        firma _0 = json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 107) + json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 119);
-        firma _6 = json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 112) + json_str_push(a, 58) + json_str_push(a, 32);
-        redde 12;
-    }
-    si code eq 74 { // "cmd ring full"
-        firma _0 = json_str_push(a, 99) + json_str_push(a, 109) + json_str_push(a, 100) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 105);
-        firma _6 = json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 32) + json_str_push(a, 102) + json_str_push(a, 117) + json_str_push(a, 108);
-        firma _12 = json_str_push(a, 108);
-        redde 13;
-    }
-    si code eq 75 { // "demod-rt is not currently running"
-        firma _0 = json_str_push(a, 100) + json_str_push(a, 101) + json_str_push(a, 109) + json_str_push(a, 111) + json_str_push(a, 100) + json_str_push(a, 45);
-        firma _6 = json_str_push(a, 114) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 105) + json_str_push(a, 115) + json_str_push(a, 32);
-        firma _12 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 99) + json_str_push(a, 117);
-        firma _18 = json_str_push(a, 114) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 108);
-        firma _24 = json_str_push(a, 121) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 110);
-        firma _30 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 103);
-        redde 33;
-    }
-    si code eq 76 { // "slot out of range (0-15)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 111);
-        firma _6 = json_str_push(a, 117) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 102) + json_str_push(a, 32);
-        firma _12 = json_str_push(a, 114) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 101) + json_str_push(a, 32);
-        firma _18 = json_str_push(a, 40) + json_str_push(a, 48) + json_str_push(a, 45) + json_str_push(a, 49) + json_str_push(a, 53) + json_str_push(a, 41);
-        redde 24;
-    }
-    si code eq 77 { // "idx out of range (0-15)"
-        firma _0 = json_str_push(a, 105) + json_str_push(a, 100) + json_str_push(a, 120) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 117);
-        firma _6 = json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 102) + json_str_push(a, 32) + json_str_push(a, 114);
-        firma _12 = json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 40);
-        firma _18 = json_str_push(a, 48) + json_str_push(a, 45) + json_str_push(a, 49) + json_str_push(a, 53) + json_str_push(a, 41);
-        redde 23;
-    }
-    si code eq 78 { // "note out of range (0-127)"
-        firma _0 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 111);
-        firma _6 = json_str_push(a, 117) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 102) + json_str_push(a, 32);
-        firma _12 = json_str_push(a, 114) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 101) + json_str_push(a, 32);
-        firma _18 = json_str_push(a, 40) + json_str_push(a, 48) + json_str_push(a, 45) + json_str_push(a, 49) + json_str_push(a, 50) + json_str_push(a, 55);
-        firma _24 = json_str_push(a, 41);
-        redde 25;
-    }
-    si code eq 79 { // "velocity out of range (1-127)"
-        firma _0 = json_str_push(a, 118) + json_str_push(a, 101) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 99) + json_str_push(a, 105);
-        firma _6 = json_str_push(a, 116) + json_str_push(a, 121) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 117) + json_str_push(a, 116);
-        firma _12 = json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 102) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 97);
-        firma _18 = json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 40) + json_str_push(a, 49);
-        firma _24 = json_str_push(a, 45) + json_str_push(a, 49) + json_str_push(a, 50) + json_str_push(a, 55) + json_str_push(a, 41);
-        redde 29;
-    }
-    si code eq 80 { // "load_fx requires slot(int) and path(string)"
-        firma _0 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 95) + json_str_push(a, 102);
-        firma _6 = json_str_push(a, 120) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
-        firma _12 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
-        firma _18 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
-        firma _24 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100);
-        firma _30 = json_str_push(a, 32) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 40);
-        firma _36 = json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 114) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 103);
-        firma _42 = json_str_push(a, 41);
-        redde 43;
-    }
-    si code eq 81 { // "load_fx path does not exist: "
-        firma _0 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 95) + json_str_push(a, 102);
-        firma _6 = json_str_push(a, 120) + json_str_push(a, 32) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 104);
-        firma _12 = json_str_push(a, 32) + json_str_push(a, 100) + json_str_push(a, 111) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32);
-        firma _18 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 101) + json_str_push(a, 120);
-        firma _24 = json_str_push(a, 105) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 58) + json_str_push(a, 32);
-        redde 29;
-    }
-    si code eq 82 { // "unload_fx requires slot(int)"
-        firma _0 = json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100);
-        firma _6 = json_str_push(a, 95) + json_str_push(a, 102) + json_str_push(a, 120) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101);
-        firma _12 = json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115);
-        firma _18 = json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40);
-        firma _24 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41);
-        redde 28;
-    }
-    si code eq 83 { // "bypass_fx requires slot(int) and on(bool)"
-        firma _0 = json_str_push(a, 98) + json_str_push(a, 121) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 115) + json_str_push(a, 115);
-        firma _6 = json_str_push(a, 95) + json_str_push(a, 102) + json_str_push(a, 120) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101);
-        firma _12 = json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115);
-        firma _18 = json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40);
-        firma _24 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97);
-        firma _30 = json_str_push(a, 110) + json_str_push(a, 100) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 40);
-        firma _36 = json_str_push(a, 98) + json_str_push(a, 111) + json_str_push(a, 111) + json_str_push(a, 108) + json_str_push(a, 41);
-        redde 41;
-    }
-    si code eq 84 { // "set_param requires slot(int), idx(int), value(number)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 112) + json_str_push(a, 97);
-        firma _6 = json_str_push(a, 114) + json_str_push(a, 97) + json_str_push(a, 109) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101);
-        firma _12 = json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115);
-        firma _18 = json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40);
-        firma _24 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 44) + json_str_push(a, 32);
-        firma _30 = json_str_push(a, 105) + json_str_push(a, 100) + json_str_push(a, 120) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
-        firma _36 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 44) + json_str_push(a, 32) + json_str_push(a, 118) + json_str_push(a, 97);
-        firma _42 = json_str_push(a, 108) + json_str_push(a, 117) + json_str_push(a, 101) + json_str_push(a, 40) + json_str_push(a, 110) + json_str_push(a, 117);
-        firma _48 = json_str_push(a, 109) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 41);
-        redde 53;
-    }
-    si code eq 85 { // "set_bpm requires bpm(number)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 98) + json_str_push(a, 112);
-        firma _6 = json_str_push(a, 109) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
-        firma _12 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 98);
-        firma _18 = json_str_push(a, 112) + json_str_push(a, 109) + json_str_push(a, 40) + json_str_push(a, 110) + json_str_push(a, 117) + json_str_push(a, 109);
-        firma _24 = json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 41);
-        redde 28;
-    }
-    si code eq 86 { // "set_bpm requires bpm(number > 0)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 98) + json_str_push(a, 112);
-        firma _6 = json_str_push(a, 109) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
-        firma _12 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 98);
-        firma _18 = json_str_push(a, 112) + json_str_push(a, 109) + json_str_push(a, 40) + json_str_push(a, 110) + json_str_push(a, 117) + json_str_push(a, 109);
-        firma _24 = json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 32) + json_str_push(a, 62) + json_str_push(a, 32);
-        firma _30 = json_str_push(a, 48) + json_str_push(a, 41);
-        redde 32;
-    }
-    si code eq 87 { // "set_gain requires gain(number)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 103) + json_str_push(a, 97);
-        firma _6 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113);
-        firma _12 = json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32);
-        firma _18 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 40) + json_str_push(a, 110);
-        firma _24 = json_str_push(a, 117) + json_str_push(a, 109) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 41);
-        redde 30;
-    }
-    si code eq 88 { // "set_gain requires gain(number >= 0)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 103) + json_str_push(a, 97);
-        firma _6 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113);
-        firma _12 = json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32);
-        firma _18 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 40) + json_str_push(a, 110);
-        firma _24 = json_str_push(a, 117) + json_str_push(a, 109) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 32);
-        firma _30 = json_str_push(a, 62) + json_str_push(a, 61) + json_str_push(a, 32) + json_str_push(a, 48) + json_str_push(a, 41);
-        redde 35;
-    }
-    si code eq 89 { // "synth.load requires slot(int) and path(string)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 32) + json_str_push(a, 114);
-        firma _12 = json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101);
-        firma _18 = json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116);
-        firma _24 = json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32);
-        firma _30 = json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100) + json_str_push(a, 32) + json_str_push(a, 112) + json_str_push(a, 97);
-        firma _36 = json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 40) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 114);
-        firma _42 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 41);
-        redde 46;
-    }
-    si code eq 90 { // "synth.load path does not exist: "
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 32) + json_str_push(a, 112);
-        firma _12 = json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 32) + json_str_push(a, 100) + json_str_push(a, 111);
-        firma _18 = json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116);
-        firma _24 = json_str_push(a, 32) + json_str_push(a, 101) + json_str_push(a, 120) + json_str_push(a, 105) + json_str_push(a, 115) + json_str_push(a, 116);
-        firma _30 = json_str_push(a, 58) + json_str_push(a, 32);
-        redde 32;
-    }
-    si code eq 91 { // "synth.unload requires slot(int)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100);
-        firma _12 = json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105);
-        firma _18 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108);
-        firma _24 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116);
-        firma _30 = json_str_push(a, 41);
-        redde 31;
-    }
-    si code eq 92 { // "synth.mode requires mode(sum|dry|synth-only)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 109) + json_str_push(a, 111) + json_str_push(a, 100) + json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 114);
-        firma _12 = json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101);
-        firma _18 = json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 109) + json_str_push(a, 111) + json_str_push(a, 100) + json_str_push(a, 101);
-        firma _24 = json_str_push(a, 40) + json_str_push(a, 115) + json_str_push(a, 117) + json_str_push(a, 109) + json_str_push(a, 124) + json_str_push(a, 100);
-        firma _30 = json_str_push(a, 114) + json_str_push(a, 121) + json_str_push(a, 124) + json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110);
-        firma _36 = json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 45) + json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 108);
-        firma _42 = json_str_push(a, 121) + json_str_push(a, 41);
-        redde 44;
-    }
-    si code eq 93 { // "synth.gain requires value(number 0..1)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 114);
-        firma _12 = json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101);
-        firma _18 = json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 118) + json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 117);
-        firma _24 = json_str_push(a, 101) + json_str_push(a, 40) + json_str_push(a, 110) + json_str_push(a, 117) + json_str_push(a, 109) + json_str_push(a, 98);
-        firma _30 = json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 32) + json_str_push(a, 48) + json_str_push(a, 46) + json_str_push(a, 46);
-        firma _36 = json_str_push(a, 49) + json_str_push(a, 41);
-        redde 38;
-    }
-    si code eq 94 { // "synth.note_on requires slot(int), note(int), velocity(int)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 95) + json_str_push(a, 111);
-        firma _12 = json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
-        firma _18 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
-        firma _24 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
-        firma _30 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 44) + json_str_push(a, 32) + json_str_push(a, 110) + json_str_push(a, 111);
-        firma _36 = json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116);
-        firma _42 = json_str_push(a, 41) + json_str_push(a, 44) + json_str_push(a, 32) + json_str_push(a, 118) + json_str_push(a, 101) + json_str_push(a, 108);
-        firma _48 = json_str_push(a, 111) + json_str_push(a, 99) + json_str_push(a, 105) + json_str_push(a, 116) + json_str_push(a, 121) + json_str_push(a, 40);
-        firma _54 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41);
-        redde 58;
-    }
-    si code eq 95 { // "synth.note_off requires slot(int), note(int)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 95) + json_str_push(a, 111);
-        firma _12 = json_str_push(a, 102) + json_str_push(a, 102) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113);
-        firma _18 = json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32);
-        firma _24 = json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105);
-        firma _30 = json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 44) + json_str_push(a, 32) + json_str_push(a, 110);
-        firma _36 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
-        firma _42 = json_str_push(a, 116) + json_str_push(a, 41);
-        redde 44;
-    }
-    si code eq 96 { // "synth.all_notes_off requires slot(int)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
-        firma _6 = json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 108) + json_str_push(a, 95) + json_str_push(a, 110) + json_str_push(a, 111);
-        firma _12 = json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 95) + json_str_push(a, 111) + json_str_push(a, 102);
-        firma _18 = json_str_push(a, 102) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
-        firma _24 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
-        firma _30 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
-        firma _36 = json_str_push(a, 116) + json_str_push(a, 41);
-        redde 38;
-    }
-    si code eq 97 { // "set_slot_gain requires slot(int) and gain(number)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
-        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105);
-        firma _12 = json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
-        firma _18 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
-        firma _24 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
-        firma _30 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100);
-        firma _36 = json_str_push(a, 32) + json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 40);
-        firma _42 = json_str_push(a, 110) + json_str_push(a, 117) + json_str_push(a, 109) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114);
-        firma _48 = json_str_push(a, 41);
-        redde 49;
-    }
-    si code eq 98 { // "set_slot_pan requires slot(int) and pan(number)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
-        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 110);
-        firma _12 = json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105);
-        firma _18 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108);
-        firma _24 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116);
-        firma _30 = json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100) + json_str_push(a, 32);
-        firma _36 = json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 40) + json_str_push(a, 110) + json_str_push(a, 117);
-        firma _42 = json_str_push(a, 109) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 41);
-        redde 47;
-    }
-    si code eq 99 { // "set_slot_mute requires slot(int) and on(bool)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
-        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 109) + json_str_push(a, 117) + json_str_push(a, 116);
-        firma _12 = json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
-        firma _18 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
-        firma _24 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
-        firma _30 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100);
-        firma _36 = json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 40) + json_str_push(a, 98) + json_str_push(a, 111);
-        firma _42 = json_str_push(a, 111) + json_str_push(a, 108) + json_str_push(a, 41);
-        redde 45;
-    }
-    si code eq 100 { // "set_slot_solo requires slot(int) and on(bool)"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
-        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 111) + json_str_push(a, 108);
-        firma _12 = json_str_push(a, 111) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
-        firma _18 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
-        firma _24 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
-        firma _30 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100);
-        firma _36 = json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 40) + json_str_push(a, 98) + json_str_push(a, 111);
-        firma _42 = json_str_push(a, 111) + json_str_push(a, 108) + json_str_push(a, 41);
-        redde 45;
-    }
-    si code eq 101 { // "dirty"
-        firma _0 = json_str_push(a, 100) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 116) + json_str_push(a, 121);
-        redde 5;
-    }
-    si code eq 102 { // "midi_note"
-        firma _0 = json_str_push(a, 109) + json_str_push(a, 105) + json_str_push(a, 100) + json_str_push(a, 105) + json_str_push(a, 95) + json_str_push(a, 110);
-        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101);
-        redde 9;
-    }
-    si code eq 103 { // "fx_params"
-        firma _0 = json_str_push(a, 102) + json_str_push(a, 120) + json_str_push(a, 95) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 114);
-        firma _6 = json_str_push(a, 97) + json_str_push(a, 109) + json_str_push(a, 115);
-        redde 9;
-    }
-    si code eq 104 { // "synth_mix_mode"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 95);
-        firma _6 = json_str_push(a, 109) + json_str_push(a, 105) + json_str_push(a, 120) + json_str_push(a, 95) + json_str_push(a, 109) + json_str_push(a, 111);
-        firma _12 = json_str_push(a, 100) + json_str_push(a, 101);
-        redde 14;
-    }
-    si code eq 105 { // "synth_gain"
-        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 95);
-        firma _6 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110);
-        redde 10;
-    }
-    redde 0;
+functio ctl_push_textus(a: &mutabilis JsonArena, t: textus) -> u32 {
+    firma v = t.octeti();
+    firma n: mensura = v.numerus();
+    per i in 0..n {
+        firma _p = json_str_push(a, v[i]);
+    }
+    redde n sicut u32;
 }
 
 functio ctl_push_lit(a: &mutabilis JsonArena, code: mensura) -> u32 {
-    si code le 69 {
-        redde ctl_push_lit_1(a, code);
-    }
-    redde ctl_push_lit_2(a, code);
+    si code eq 1 { redde ctl_push_textus(a, "v"); }
+    aliter si code eq 2 { redde ctl_push_textus(a, "id"); }
+    aliter si code eq 3 { redde ctl_push_textus(a, "ok"); }
+    aliter si code eq 4 { redde ctl_push_textus(a, "data"); }
+    aliter si code eq 5 { redde ctl_push_textus(a, "err"); }
+    aliter si code eq 6 { redde ctl_push_textus(a, "op"); }
+    aliter si code eq 7 { redde ctl_push_textus(a, "verb"); }
+    aliter si code eq 8 { redde ctl_push_textus(a, "args"); }
+    aliter si code eq 9 { redde ctl_push_textus(a, "pong"); }
+    aliter si code eq 10 { redde ctl_push_textus(a, "queued"); }
+    aliter si code eq 11 { redde ctl_push_textus(a, "alive"); }
+    aliter si code eq 12 { redde ctl_push_textus(a, "callbacks"); }
+    aliter si code eq 13 { redde ctl_push_textus(a, "xruns"); }
+    aliter si code eq 14 { redde ctl_push_textus(a, "cpu_load"); }
+    aliter si code eq 15 { redde ctl_push_textus(a, "hb_us"); }
+    aliter si code eq 16 { redde ctl_push_textus(a, "now_us"); }
+    aliter si code eq 17 { redde ctl_push_textus(a, "children"); }
+    aliter si code eq 18 { redde ctl_push_textus(a, "setup_complete"); }
+    aliter si code eq 19 { redde ctl_push_textus(a, "name"); }
+    aliter si code eq 20 { redde ctl_push_textus(a, "status"); }
+    aliter si code eq 21 { redde ctl_push_textus(a, "restarts"); }
+    aliter si code eq 22 { redde ctl_push_textus(a, "uptime_us"); }
+    aliter si code eq 23 { redde ctl_push_textus(a, "count"); }
+    aliter si code eq 24 { redde ctl_push_textus(a, "bypass_mask"); }
+    aliter si code eq 25 { redde ctl_push_textus(a, "slots"); }
+    aliter si code eq 26 { redde ctl_push_textus(a, "slot"); }
+    aliter si code eq 27 { redde ctl_push_textus(a, "loaded"); }
+    aliter si code eq 28 { redde ctl_push_textus(a, "path"); }
+    aliter si code eq 29 { redde ctl_push_textus(a, "bypassed"); }
+    aliter si code eq 30 { redde ctl_push_textus(a, "value"); }
+    aliter si code eq 31 { redde ctl_push_textus(a, "restart_rt"); }
+    aliter si code eq 32 { redde ctl_push_textus(a, "on"); }
+    aliter si code eq 33 { redde ctl_push_textus(a, "idx"); }
+    aliter si code eq 34 { redde ctl_push_textus(a, "bpm"); }
+    aliter si code eq 35 { redde ctl_push_textus(a, "gain"); }
+    aliter si code eq 36 { redde ctl_push_textus(a, "mode"); }
+    aliter si code eq 37 { redde ctl_push_textus(a, "note"); }
+    aliter si code eq 38 { redde ctl_push_textus(a, "velocity"); }
+    aliter si code eq 39 { redde ctl_push_textus(a, "pan"); }
+    aliter si code eq 40 { redde ctl_push_textus(a, "starting"); }
+    aliter si code eq 41 { redde ctl_push_textus(a, "running"); }
+    aliter si code eq 42 { redde ctl_push_textus(a, "stopped"); }
+    aliter si code eq 43 { redde ctl_push_textus(a, "failed"); }
+    aliter si code eq 44 { redde ctl_push_textus(a, "restarting"); }
+    aliter si code eq 45 { redde ctl_push_textus(a, "sum"); }
+    aliter si code eq 46 { redde ctl_push_textus(a, "dry"); }
+    aliter si code eq 47 { redde ctl_push_textus(a, "synth-only"); }
+    aliter si code eq 48 { redde ctl_push_textus(a, "synth"); }
+    aliter si code eq 49 { redde ctl_push_textus(a, "instrument:"); }
+    aliter si code eq 50 { redde ctl_push_textus(a, "ping"); }
+    aliter si code eq 51 { redde ctl_push_textus(a, "get_health"); }
+    aliter si code eq 52 { redde ctl_push_textus(a, "list_slots"); }
+    aliter si code eq 53 { redde ctl_push_textus(a, "load_fx"); }
+    aliter si code eq 54 { redde ctl_push_textus(a, "unload_fx"); }
+    aliter si code eq 55 { redde ctl_push_textus(a, "bypass_fx"); }
+    aliter si code eq 56 { redde ctl_push_textus(a, "set_param"); }
+    aliter si code eq 57 { redde ctl_push_textus(a, "set_bpm"); }
+    aliter si code eq 58 { redde ctl_push_textus(a, "set_gain"); }
+    aliter si code eq 59 { redde ctl_push_textus(a, "synth.load"); }
+    aliter si code eq 60 { redde ctl_push_textus(a, "synth.unload"); }
+    aliter si code eq 61 { redde ctl_push_textus(a, "synth.mode"); }
+    aliter si code eq 62 { redde ctl_push_textus(a, "synth.gain"); }
+    aliter si code eq 63 { redde ctl_push_textus(a, "synth.note_on"); }
+    aliter si code eq 64 { redde ctl_push_textus(a, "synth.note_off"); }
+    aliter si code eq 65 { redde ctl_push_textus(a, "synth.all_notes_off"); }
+    aliter si code eq 66 { redde ctl_push_textus(a, "set_slot_gain"); }
+    aliter si code eq 67 { redde ctl_push_textus(a, "set_slot_pan"); }
+    aliter si code eq 68 { redde ctl_push_textus(a, "set_slot_mute"); }
+    aliter si code eq 69 { redde ctl_push_textus(a, "set_slot_solo"); }
+    aliter si code eq 70 { redde ctl_push_textus(a, "parse: "); }
+    aliter si code eq 71 { redde ctl_push_textus(a, "request must be a JSON object"); }
+    aliter si code eq 72 { redde ctl_push_textus(a, "missing op"); }
+    aliter si code eq 73 { redde ctl_push_textus(a, "unknown op: "); }
+    aliter si code eq 74 { redde ctl_push_textus(a, "cmd ring full"); }
+    aliter si code eq 75 { redde ctl_push_textus(a, "demod-rt is not currently running"); }
+    aliter si code eq 76 { redde ctl_push_textus(a, "slot out of range (0-15)"); }
+    aliter si code eq 77 { redde ctl_push_textus(a, "idx out of range (0-15)"); }
+    aliter si code eq 78 { redde ctl_push_textus(a, "note out of range (0-127)"); }
+    aliter si code eq 79 { redde ctl_push_textus(a, "velocity out of range (1-127)"); }
+    aliter si code eq 80 { redde ctl_push_textus(a, "load_fx requires slot(int) and path(string)"); }
+    aliter si code eq 81 { redde ctl_push_textus(a, "load_fx path does not exist: "); }
+    aliter si code eq 82 { redde ctl_push_textus(a, "unload_fx requires slot(int)"); }
+    aliter si code eq 83 { redde ctl_push_textus(a, "bypass_fx requires slot(int) and on(bool)"); }
+    aliter si code eq 84 { redde ctl_push_textus(a, "set_param requires slot(int), idx(int), value(number)"); }
+    aliter si code eq 85 { redde ctl_push_textus(a, "set_bpm requires bpm(number)"); }
+    aliter si code eq 86 { redde ctl_push_textus(a, "set_bpm requires bpm(number > 0)"); }
+    aliter si code eq 87 { redde ctl_push_textus(a, "set_gain requires gain(number)"); }
+    aliter si code eq 88 { redde ctl_push_textus(a, "set_gain requires gain(number >= 0)"); }
+    aliter si code eq 89 { redde ctl_push_textus(a, "synth.load requires slot(int) and path(string)"); }
+    aliter si code eq 90 { redde ctl_push_textus(a, "synth.load path does not exist: "); }
+    aliter si code eq 91 { redde ctl_push_textus(a, "synth.unload requires slot(int)"); }
+    aliter si code eq 92 { redde ctl_push_textus(a, "synth.mode requires mode(sum|dry|synth-only)"); }
+    aliter si code eq 93 { redde ctl_push_textus(a, "synth.gain requires value(number 0..1)"); }
+    aliter si code eq 94 { redde ctl_push_textus(a, "synth.note_on requires slot(int), note(int), velocity(int)"); }
+    aliter si code eq 95 { redde ctl_push_textus(a, "synth.note_off requires slot(int), note(int)"); }
+    aliter si code eq 96 { redde ctl_push_textus(a, "synth.all_notes_off requires slot(int)"); }
+    aliter si code eq 97 { redde ctl_push_textus(a, "set_slot_gain requires slot(int) and gain(number)"); }
+    aliter si code eq 98 { redde ctl_push_textus(a, "set_slot_pan requires slot(int) and pan(number)"); }
+    aliter si code eq 99 { redde ctl_push_textus(a, "set_slot_mute requires slot(int) and on(bool)"); }
+    aliter si code eq 100 { redde ctl_push_textus(a, "set_slot_solo requires slot(int) and on(bool)"); }
+    aliter si code eq 101 { redde ctl_push_textus(a, "dirty"); }
+    aliter si code eq 102 { redde ctl_push_textus(a, "midi_note"); }
+    aliter si code eq 103 { redde ctl_push_textus(a, "fx_params"); }
+    aliter si code eq 104 { redde ctl_push_textus(a, "synth_mix_mode"); }
+    aliter si code eq 105 { redde ctl_push_textus(a, "synth_gain"); }
+    redde 0;
 }
 
 functio ctl_new_str_slice(a: &mutabilis JsonArena, off: u32, len: u32) -> u32 {
@@ -859,11 +338,11 @@ functio ctl_pow10_f64(e: mensura) -> f64 {
     mutabilis base: f64 = 10.0;
     mutabilis n: mensura = e;
     dum n gt 0 terminus 32 {
-        si n ne (n / 2) * 2 {
+        si (n & 1) ne 0 {
             r = r * base;
         }
         base = base * base;
-        n = n / 2;
+        n = n >> 1;
     }
     redde r;
 }
@@ -903,18 +382,16 @@ functio ctl_node_to_f64(a: &mutabilis JsonArena, idx: u32) -> f64 {
         mutabilis round_up: u8 = 0;
         si next_d gt 5 {
             round_up = 1;
-        } aliter {
-            si next_d eq 5 {
-                mutabilis has_tail: u8 = 0;
-                per j in 18..dlen {
-                    si (*a).str_buf[off + j] ne 48 {
-                        has_tail = 1;
-                        rumpe;
-                    }
+        } aliter si next_d eq 5 {
+            mutabilis has_tail: u8 = 0;
+            per j in 18..dlen {
+                si (*a).str_buf[off + j] ne 48 {
+                    has_tail = 1;
+                    rumpe;
                 }
-                si has_tail ne 0 vel sig ne (sig / 2) * 2 {
-                    round_up = 1;
-                }
+            }
+            si has_tail ne 0 vel ((sig & 1) ne 0) {
+                round_up = 1;
             }
         }
         si round_up ne 0 {
@@ -946,16 +423,14 @@ functio ctl_node_to_f64(a: &mutabilis JsonArena, idx: u32) -> f64 {
         si rem gt 0 {
             v = v * ctl_pow10_f64(rem sicut mensura);
         }
-    } aliter {
-        si e10 lt 0 {
-            mutabilis rem: i64 = 0 - e10;
-            dum rem ge 22 terminus 20 {
-                v = v / p22;
-                rem = rem - 22;
-            }
-            si rem gt 0 {
-                v = v / ctl_pow10_f64(rem sicut mensura);
-            }
+    } aliter si e10 lt 0 {
+        mutabilis rem: i64 = 0 - e10;
+        dum rem ge 22 terminus 20 {
+            v = v / p22;
+            rem = rem - 22;
+        }
+        si rem gt 0 {
+            v = v / ctl_pow10_f64(rem sicut mensura);
         }
     }
 
@@ -995,7 +470,7 @@ functio ctl_round_even_i64(x: f64) -> i64 {
         redde fl + 1;
     }
     // Exact half: round to even.
-    si fl ne (fl / 2) * 2 {
+    si (fl % 2) ne 0 {
         redde fl + 1;
     }
     redde fl;
@@ -1078,7 +553,7 @@ functio json_new_f32(a: &mutabilis JsonArena, xf: f32) -> u32 {
     si e lt -149 {
         mutabilis rsh: i64 = -149 - e;
         dum rsh gt 0 terminus 26 {
-            m = m / 2;
+            m = m >> 1;
             rsh = rsh - 1;
         }
         e = -149;
@@ -1129,7 +604,7 @@ functio json_new_f32(a: &mutabilis JsonArena, xf: f32) -> u32 {
     mutabilis bl: i64 = 0;
     mutabilis mt: u64 = m;
     dum mt gt 1 terminus 26 {
-        mt = mt / 2;
+        mt = mt >> 1;
         bl = bl + 1;
     }
     firma prod: i64 = (e + bl) * 78913;
@@ -1387,22 +862,7 @@ functio ctl_new_slot_path_node(st: &mutabilis ControlState, a: &mutabilis JsonAr
 // ============================================================================
 
 functio ctl_bit_test(mask: u32, slot: mensura) -> u8 {
-    mutabilis m: u32 = mask;
-    per j in 0..slot {
-        m = m / 2;
-    }
-    si m ne (m / 2) * 2 {
-        redde 1;
-    }
-    redde 0;
-}
-
-functio ctl_bit_pow(slot: mensura) -> u32 {
-    mutabilis p: u32 = 1;
-    per j in 0..slot {
-        p = p * 2;
-    }
-    redde p;
+    redde ((mask >> (slot sicut u32)) & 1) sicut u8;
 }
 
 functio ctl_op_get_health(
@@ -1692,13 +1152,11 @@ functio ctl_op_bypass_fx(
 
     mutabilis on_b: u8 = 0;
     si ok eq JSON_TRUE { on_b = 1; }
-    firma p: u32 = ctl_bit_pow(slot sicut mensura);
-    firma cur_b: u8 = ctl_bit_test((*st).fx_bypass_mask, slot sicut mensura);
-    si on_b ne 0 et cur_b eq 0 {
-        (*st).fx_bypass_mask = (*st).fx_bypass_mask + p;
-    }
-    si on_b eq 0 et cur_b ne 0 {
-        (*st).fx_bypass_mask = (*st).fx_bypass_mask - p;
+    firma bit: u32 = (1 sicut u32) << (slot sicut u32);
+    si on_b ne 0 {
+        (*st).fx_bypass_mask = (*st).fx_bypass_mask | bit;
+    } aliter si (((*st).fx_bypass_mask & bit) ne 0) {
+        (*st).fx_bypass_mask = (*st).fx_bypass_mask ^ bit;
     }
     (*st).snapshot_dirty = 1;
     (*out).snapshot_updated = 1;
@@ -1831,13 +1289,9 @@ functio ctl_op_synth_mode(
     firma m_len: u32 = (*a).node_b[mn sicut mensura];
     mutabilis mode_v: i64 = -1;
     si ctl_str_eq_lit(a, m_off, m_len, 45) ne 0 { mode_v = 0; }      // "sum"
-    aliter {
-        si ctl_str_eq_lit(a, m_off, m_len, 46) ne 0 { mode_v = 1; }  // "dry"
-        aliter {
-            si ctl_str_eq_lit(a, m_off, m_len, 47) ne 0 vel ctl_str_eq_lit(a, m_off, m_len, 48) ne 0 {
-                mode_v = 2; // "synth-only" or "synth"
-            }
-        }
+    aliter si ctl_str_eq_lit(a, m_off, m_len, 46) ne 0 { mode_v = 1; }  // "dry"
+    aliter si ctl_str_eq_lit(a, m_off, m_len, 47) ne 0 vel ctl_str_eq_lit(a, m_off, m_len, 48) ne 0 {
+        mode_v = 2; // "synth-only" or "synth"
     }
     si mode_v lt 0 { redde ctl_encode_err_lit(a, ver, id_node, 92); }
 

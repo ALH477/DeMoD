@@ -1,21 +1,20 @@
 name: orchestrator-exsc
 
 on:
+  pull_request:
+    paths:
+      - audio-stack/orchestrator-exsc/**
+      - audio-stack/ipc/include/**
+      - flake.nix
+      - flake.lock
+      - .github/workflows/orchestrator-exsc.yml
   push:
     branches: [main]
     paths:
       - audio-stack/orchestrator-exsc/**
-      - audio-stack/orchestrator/cbits/**
       - audio-stack/ipc/include/**
       - flake.nix
-      - .github/workflows/orchestrator-exsc.yml
-  pull_request:
-    branches: [main]
-    paths:
-      - audio-stack/orchestrator-exsc/**
-      - audio-stack/orchestrator/cbits/**
-      - audio-stack/ipc/include/**
-      - flake.nix
+      - flake.lock
       - .github/workflows/orchestrator-exsc.yml
 
 permissions:
@@ -28,35 +27,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build fake_rt, shm_dump and the test-only shim with -Werror
+      - name: Build fake_rt, shm_dump and rt_priv_shim.so
         run: make -C audio-stack/orchestrator-exsc/tests clean all CFLAGS="-std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror"
 
-      - name: Lint sessions and goldens
+      - name: Lint golden sessions
         run: make -C audio-stack/orchestrator-exsc/tests lint
 
-  core-and-host:
+  core:
     name: orchestrator-exsc core, C11 host & differential goldens
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      # Builds from committed generated/*.gen.c (emitted by exsc --emitte c at
-      # pinned Exsecutor commit 517e1ab) with gcc -std=c11 -Wall -Wextra -Werror.
-      # No GHC and no exsc/fasmg toolchain required in CI.
-      - name: Build json-test, control-test, supervisor-test and demod-orchestrator-exsc
-        run: make -C audio-stack/orchestrator-exsc build-from-generated CC=gcc
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
 
-      - name: Run pure-Exsecutor unit & golden test suites
+      - name: Build from .exsc (C11 + fasmg reference) and run all unit suites
         run: |
-          cd audio-stack/orchestrator-exsc
-          python3 tests/run-json-tests.py --bin build/json-test
-          python3 tests/run-control-tests.py --bin build/control-test
-          python3 tests/run-supervisor-tests.py --bin build/supervisor-test
-          python3 tests/run-ulation-tests.py --bin build/ulation-test
-          python3 tests/run-marketplace-tests.py --bin build/marketplace-test
-          python3 tests/run-bt-midi-tests.py --bin build/bt-midi-test
+          EXSC_OUT=$(nix build --no-link --print-out-paths "github:ALH477/exsecutor/6b6da046322eb99daa76a95c27a64677cc8b0a9c#exsc")
+          FASMG_OUT=$(nix build --no-link --print-out-paths "github:ALH477/exsecutor/6b6da046322eb99daa76a95c27a64677cc8b0a9c#fasmg")
+          FASMG_INC=$(nix build --no-link --print-out-paths "github:ALH477/exsecutor/6b6da046322eb99daa76a95c27a64677cc8b0a9c#fasmg-x86")
+          make -C audio-stack/orchestrator-exsc all ref check CC=gcc \
+            EXSC="$EXSC_OUT/bin/exsc" \
+            FASMG="$FASMG_OUT/bin/fasmg" \
+            FASMG_INCLUDE="$FASMG_INC"
 
-      - name: Build test helpers and run all 16 differential golden sessions + pairing/QR host test
+      - name: Run differential goldens (all 16 sessions), pairing/QR helper & control-latency tests
         run: |
           make -C audio-stack/orchestrator-exsc/tests all CFLAGS="-std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror"
           python3 audio-stack/orchestrator-exsc/tests/capture.py \
@@ -78,7 +74,7 @@ jobs:
         run: |
           cd audio-stack/orchestrator-exsc
           gcc -std=c11 -O2 -Wall -Wextra -Werror -ffp-contract=off -fno-fast-math -DDEMOD_BT_MIDI \
-            generated/orchestrator-core.gen.c src/hospes_orchestrator.c tests/stub_demod_bt.c \
+            build/orchestrator-core.gen.c src/hospes_orchestrator.c tests/stub_demod_bt.c \
             -o build/demod-orchestrator-exsc-bt -lrt
           python3 tests/run-bt-midi-host-test.py \
             --orchestrator build/demod-orchestrator-exsc-bt \
@@ -94,11 +90,12 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@main
 
-      - name: Build default orchestrator package (Exsecutor) + compat alias
+      - name: Build default orchestrator package (Exsecutor), compat alias & riscv64 cross
         run: |
           nix build --no-link .#demod-orchestrator
           nix build --no-link .#demod-orchestrator-exsc
           nix build --no-link .#demod-orchestrator-exsc.compat
+          nix build --no-link .#demod-orchestrator-exsc-riscv64
 
-      - name: Run Nix sandbox check (all unit suites + lint + 16 differential sessions + pairing/QR host test)
+      - name: Run Nix sandbox check (all unit suites + fasmg parity + lint + 16 differential sessions + pairing/QR + latency)
         run: nix build -L --no-link .#checks.x86_64-linux.demod-orchestrator-exsc

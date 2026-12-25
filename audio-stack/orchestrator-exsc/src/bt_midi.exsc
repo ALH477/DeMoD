@@ -78,28 +78,20 @@ functio bt_emit3(out: &mutabilis BtMidiOut, x0: u8, x1: u8, x2: u8) -> u8 {
     redde 1;
 }
 
-functio bt_mod_u8(x: u8, m: u8) -> u8 {
-    redde x - (x / m) * m;
-}
-
-functio bt_mod_u32(x: u32, m: u32) -> u32 {
-    redde x - (x / m) * m;
-}
-
 functio bt_emit_cc(out: &mutabilis BtMidiOut, channel: u8, cc: u8, val: u8) -> u8 {
-    firma status: u8 = 176 + bt_mod_u8(channel, 16); // 0xB0 | ch
-    redde bt_emit3(out, status, bt_mod_u8(cc, 128), bt_mod_u8(val, 128));
+    firma status: u8 = 176 | (channel & 15); // 0xB0 | ch
+    redde bt_emit3(out, status, cc & 127, val & 127);
 }
 
 functio bt_emit_pc(out: &mutabilis BtMidiOut, channel: u8, pc: u8) -> u8 {
-    firma status: u8 = 192 + bt_mod_u8(channel, 16); // 0xC0 | ch
-    redde bt_emit2(out, status, bt_mod_u8(pc, 128));
+    firma status: u8 = 192 | (channel & 15); // 0xC0 | ch
+    redde bt_emit2(out, status, pc & 127);
 }
 
 functio bt_emit_pitch_wheel(out: &mutabilis BtMidiOut, channel: u8, value: u32) -> u8 {
-    firma status: u8 = 224 + bt_mod_u8(channel, 16); // 0xE0 | ch
-    firma lsb: u8 = bt_mod_u32(value, 128) sicut u8;
-    firma msb: u8 = bt_mod_u32(value / 128, 128) sicut u8;
+    firma status: u8 = 224 | (channel & 15); // 0xE0 | ch
+    firma lsb: u8 = (value & 127) sicut u8;
+    firma msb: u8 = ((value >> 7) & 127) sicut u8;
     redde bt_emit3(out, status, lsb, msb);
 }
 
@@ -172,8 +164,8 @@ functio bt_step_diff(
         mutabilis mask: u32 = (*cur).fx_bypass_mask;
         mutabilis bslot: mensura = 0;
         dum bslot lt 16 terminus 16 {
-            firma bit: u32 = bt_mod_u32(mask, 2);
-            mask = mask / 2;
+            firma bit: u32 = mask & 1;
+            mask = mask >> 1;
             mutabilis bval: u8 = 0;
             si bit ne 0 { bval = 127; }
             firma _bc = bt_emit_cc(out, bslot sicut u8, 127, bval);

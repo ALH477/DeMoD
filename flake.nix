@@ -15,12 +15,16 @@
     # to play the engine's DCF-Audio monitor stream in a browser. Its own nixpkgs is
     # left unpinned-to-ours on purpose (different input graph); the closure is cached.
     hydramesh.url = "github:ALH477/HydraMesh";
+    # Exsecutor compiler for demod-orchestrator (pure Exsecutor core -> C11).
+    # Pinned explicitly so the orchestrator builds directly from .exsc sources
+    # without committing generated C.
+    exsecutor.url = "github:ALH477/exsecutor/6b6da046322eb99daa76a95c27a64677cc8b0a9c";
   };
 
-  outputs = { self, nixpkgs, flake-utils, nix-appimage, hydramesh }:
+  outputs = { self, nixpkgs, flake-utils, nix-appimage, hydramesh, exsecutor }:
     # riscv64-linux too: MonarchyOS / ArchibaldOS ships DeMoD on StarFive JH7110
     # boards (e.g. Framework 13 FML13V01). The UI (C + SDL2 + Lua), demod-rt,
-    # and demod-orchestrator-exsc (pure C11 from committed generated C) build
+    # and demod-orchestrator-exsc (Exsecutor -> C11 via exsecutor flake) build
     # there; the Haskell demod-orchestrator does not (GHC bootstrap on riscv64).
     flake-utils.lib.eachSystem (flake-utils.lib.defaultSystems ++ [ "riscv64-linux" ]) (system:
       let
@@ -87,50 +91,55 @@
           in pkgs.haskell.lib.compose.appendConfigureFlags [ "--flag=-bt-midi" ] base;
 
         # demod-orchestrator (default) / demod-orchestrator-exsc: Exsecutor-ported
-        # control daemon built from committed C11 output
-        # (audio-stack/orchestrator-exsc/generated/*.gen.c) + portable C11/POSIX host.
-        # Needs only the stdenv C compiler — no GHC, no exsc, no fasmg — so it builds
-        # natively (including riscv64-linux) and cross-compiles to riscv64.
+        # control daemon compiled directly from .exsc sources via exsecutor's
+        # lib.buildExsecutorCProgram + portable C11/POSIX host.
+        # When cross-compiling (p = pkgs.pkgsCross.riscv64), exsc runs natively on
+        # the x86_64-linux build host and only the emitted C11 is cross-compiled
+        # through p.stdenv (no qemu in build or runtime closure).
         # Installs both bin/demod-orchestrator (default) and bin/demod-orchestrator-exsc;
         # the `compat` output is retained as a backwards-compatible alias.
+        orchestratorExscSources = [
+          "orchestrator-exsc/src/json.exsc"
+          "orchestrator-exsc/src/control.exsc"
+          "orchestrator-exsc/src/argv.exsc"
+          "orchestrator-exsc/src/supervisor.exsc"
+          "orchestrator-exsc/src/ulation.exsc"
+          "orchestrator-exsc/src/marketplace.exsc"
+          "orchestrator-exsc/src/bt_midi.exsc"
+          "orchestrator-exsc/src/orchestrator_bridge.exsc"
+        ];
         mkOrchestratorExsc = p:
-          p.stdenv.mkDerivation {
-            pname = "demod-orchestrator-exsc";
-            version = "0.1.0";
-            src = nixpkgs.lib.fileset.toSource {
-              root = ./audio-stack;
-              fileset = nixpkgs.lib.fileset.unions [
-                ./audio-stack/orchestrator-exsc/Makefile
-                ./audio-stack/orchestrator-exsc/src
-                ./audio-stack/orchestrator-exsc/generated
-                ./audio-stack/ipc/include
-              ];
-            };
-
-            outputs = [ "out" "compat" ];
-
-            buildPhase = ''
-              runHook preBuild
-              make -C orchestrator-exsc build-from-generated CC="$CC"
-              runHook postBuild
-            '';
-
-            installPhase = ''
-              runHook preInstall
-              mkdir -p "$out/bin" "$compat/bin"
-              install -m755 orchestrator-exsc/build/demod-orchestrator-exsc "$out/bin/demod-orchestrator"
-              ln -s demod-orchestrator "$out/bin/demod-orchestrator-exsc"
-              ln -s "$out/bin/demod-orchestrator" "$compat/bin/demod-orchestrator"
-              runHook postInstall
-            '';
-
-            meta = {
-              description = "DeMoD real-time audio orchestrator (Exsecutor core + C11 host)";
-              license = p.lib.licenses.gpl3Only;
-              platforms = p.lib.platforms.linux;
-              mainProgram = "demod-orchestrator";
-            };
-          };
+          if exsecutor.lib ? ${system} then
+            (exsecutor.lib.${system}.buildExsecutorCProgram {
+              pname = "demod-orchestrator";
+              version = "0.1.0";
+              src = nixpkgs.lib.fileset.toSource {
+                root = ./audio-stack;
+                fileset = nixpkgs.lib.fileset.unions [
+                  ./audio-stack/orchestrator-exsc/src
+                  ./audio-stack/ipc/include
+                ];
+              };
+              sources = orchestratorExscSources;
+              host = "orchestrator-exsc/src/hospes_orchestrator.c";
+              pkgs = p;
+              cflags = [ "-Wall" "-Wextra" "-Werror" ];
+              postInstall = ''
+                ln -s demod-orchestrator "$out/bin/demod-orchestrator-exsc"
+                mkdir -p "$compat/bin"
+                ln -s "$out/bin/demod-orchestrator" "$compat/bin/demod-orchestrator"
+              '';
+              meta = {
+                description = "DeMoD real-time audio orchestrator (Exsecutor core + C11 host)";
+                license = p.lib.licenses.gpl3Only;
+                platforms = p.lib.platforms.linux;
+                mainProgram = "demod-orchestrator";
+              };
+            }).overrideAttrs (_: {
+              outputs = [ "out" "compat" ];
+            })
+          else
+            throw "demod-orchestrator-exsc is Linux-only (exsecutor.lib.${system} unavailable)";
 
         demod-orchestrator-exsc = mkOrchestratorExsc pkgs;
         demod-orchestrator = demod-orchestrator-exsc;
@@ -503,48 +512,74 @@
           '';
         };
 
-        checks = {
-          demod-orchestrator-exsc = pkgs.stdenv.mkDerivation {
-            name = "demod-orchestrator-exsc-check";
-            src = nixpkgs.lib.fileset.toSource {
-              root = ./audio-stack;
-              fileset = nixpkgs.lib.fileset.unions [
-                ./audio-stack/orchestrator-exsc
-                ./audio-stack/ipc/include
-                ./audio-stack/orchestrator/cbits
-              ];
+        checks = nixpkgs.lib.optionalAttrs (exsecutor.packages ? ${system}) {
+          demod-orchestrator-exsc =
+            let
+              hasFasmg = exsecutor.packages.${system} ? fasmg && exsecutor.packages.${system} ? fasmg-x86;
+            in
+            pkgs.stdenv.mkDerivation {
+              name = "demod-orchestrator-exsc-check";
+              src = nixpkgs.lib.fileset.toSource {
+                root = ./audio-stack;
+                fileset = nixpkgs.lib.fileset.unions [
+                  ./audio-stack/orchestrator-exsc
+                  ./audio-stack/ipc/include
+                  ./audio-stack/orchestrator/cbits
+                ];
+              };
+              nativeBuildInputs =
+                [ pkgs.python3 exsecutor.packages.${system}.exsc ]
+                ++ nixpkgs.lib.optionals hasFasmg [ exsecutor.packages.${system}.fasmg ];
+              FASMG_INCLUDE = nixpkgs.lib.optionalString hasFasmg "${exsecutor.packages.${system}.fasmg-x86}";
+              dontConfigure = true;
+              buildPhase = ''
+                runHook preBuild
+                make -C orchestrator-exsc all CC="$CC" EXSC=exsc
+                ${nixpkgs.lib.optionalString hasFasmg ''
+                  make -C orchestrator-exsc ref CC="$CC" EXSC=exsc FASMG=fasmg FASMG_INCLUDE="$FASMG_INCLUDE"
+                ''}
+                make -C orchestrator-exsc/tests all CC="$CC" CFLAGS="-std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror"
+                runHook postBuild
+              '';
+              doCheck = true;
+              checkPhase = ''
+                runHook preCheck
+                ${if hasFasmg then ''
+                  (cd orchestrator-exsc && python3 tests/run-json-tests.py --bin build/json-test --ref build/json-test.ref)
+                  (cd orchestrator-exsc && python3 tests/run-control-tests.py --bin build/control-test --ref build/control-test.ref)
+                  (cd orchestrator-exsc && python3 tests/run-supervisor-tests.py --bin build/supervisor-test --ref build/supervisor-test.ref)
+                  (cd orchestrator-exsc && python3 tests/run-ulation-tests.py --bin build/ulation-test --ref build/ulation-test.ref)
+                  (cd orchestrator-exsc && python3 tests/run-marketplace-tests.py --bin build/marketplace-test --ref build/marketplace-test.ref)
+                  (cd orchestrator-exsc && python3 tests/run-bt-midi-tests.py --bin build/bt-midi-test --ref build/bt-midi-test.ref)
+                '' else ''
+                  (cd orchestrator-exsc && python3 tests/run-json-tests.py --bin build/json-test)
+                  (cd orchestrator-exsc && python3 tests/run-control-tests.py --bin build/control-test)
+                  (cd orchestrator-exsc && python3 tests/run-supervisor-tests.py --bin build/supervisor-test)
+                  (cd orchestrator-exsc && python3 tests/run-ulation-tests.py --bin build/ulation-test)
+                  (cd orchestrator-exsc && python3 tests/run-marketplace-tests.py --bin build/marketplace-test)
+                  (cd orchestrator-exsc && python3 tests/run-bt-midi-tests.py --bin build/bt-midi-test)
+                ''}
+                python3 orchestrator-exsc/tests/capture.py --lint
+                python3 orchestrator-exsc/tests/capture.py \
+                  --orchestrator "${demod-orchestrator}/bin/demod-orchestrator" \
+                  --differential
+                python3 orchestrator-exsc/tests/run-marketplace-pairing-host-test.py \
+                  --orchestrator "${demod-orchestrator}/bin/demod-orchestrator" \
+                  --fake-rt orchestrator-exsc/tests/build/fake_rt \
+                  --shim orchestrator-exsc/tests/build/rt_priv_shim.so
+                python3 orchestrator-exsc/tests/run-control-latency-test.py \
+                  --orchestrator "${demod-orchestrator}/bin/demod-orchestrator" \
+                  --fake-rt orchestrator-exsc/tests/build/fake_rt \
+                  --shim orchestrator-exsc/tests/build/rt_priv_shim.so \
+                  --shm-dump orchestrator-exsc/tests/build/shm_dump \
+                  --rt-core 0 --requests 40 --interval-ms 20 \
+                  --max-p99-ms 50 --max-max-ms 100 --check-pitch
+                runHook postCheck
+              '';
+              installPhase = ''
+                touch "$out"
+              '';
             };
-            nativeBuildInputs = [ pkgs.python3 ];
-            dontConfigure = true;
-            buildPhase = ''
-              runHook preBuild
-              make -C orchestrator-exsc build-from-generated CC="$CC"
-              make -C orchestrator-exsc/tests all CC="$CC" CFLAGS="-std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror"
-              runHook postBuild
-            '';
-            doCheck = true;
-            checkPhase = ''
-              runHook preCheck
-              (cd orchestrator-exsc && python3 tests/run-json-tests.py --bin build/json-test)
-              (cd orchestrator-exsc && python3 tests/run-control-tests.py --bin build/control-test)
-              (cd orchestrator-exsc && python3 tests/run-supervisor-tests.py --bin build/supervisor-test)
-              (cd orchestrator-exsc && python3 tests/run-ulation-tests.py --bin build/ulation-test)
-              (cd orchestrator-exsc && python3 tests/run-marketplace-tests.py --bin build/marketplace-test)
-              (cd orchestrator-exsc && python3 tests/run-bt-midi-tests.py --bin build/bt-midi-test)
-              python3 orchestrator-exsc/tests/capture.py --lint
-              python3 orchestrator-exsc/tests/capture.py \
-                --orchestrator "${demod-orchestrator}/bin/demod-orchestrator" \
-                --differential
-              python3 orchestrator-exsc/tests/run-marketplace-pairing-host-test.py \
-                --orchestrator "${demod-orchestrator}/bin/demod-orchestrator" \
-                --fake-rt orchestrator-exsc/tests/build/fake_rt \
-                --shim orchestrator-exsc/tests/build/rt_priv_shim.so
-              runHook postCheck
-            '';
-            installPhase = ''
-              touch "$out"
-            '';
-          };
         };
       }
     ) // {

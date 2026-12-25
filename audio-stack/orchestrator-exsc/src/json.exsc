@@ -95,157 +95,40 @@ functio json_err_putc(a: &mutabilis JsonArena, b: u8) -> mensura {
     redde 0;
 }
 
+functio json_err_puts(a: &mutabilis JsonArena, t: textus) -> mensura {
+    firma v = t.octeti();
+    firma n: mensura = v.numerus();
+    per i in 0..n {
+        firma _p = json_err_putc(a, v[i]);
+    }
+    redde n;
+}
+
 functio json_err_puts_lit(a: &mutabilis JsonArena, code: mensura) -> mensura {
-    // Emit fixed aeson 2.2.3.0 error fragments by small integer tag.
-    //  1: "Unexpected "
-    //  2: "Unexpected end-of-input"
-    //  3: ", expecting JSON value"
-    //  4: ", expecting record key literal or }"
-    //  5: ", expecting key literal"
-    //  6: ", expecting :"
-    //  7: ", expecting , or }"
-    //  8: ", expecting JSON value or ]"
-    //  9: ", expecting , or ]"
-    // 10: " while parsing string literal"
-    // 11: " while parsing number literal"
-    // 12: "Trailing garbage"
-    // 13: "Number literal with leading zero"
-    // 14: "Unespected control character while parsing string literal"
-    // 15: "Cannot decode input: Data.Text.Internal.Encoding.decodeUtf8: Invalid UTF-8 stream"
-    // 16: "Maximum nesting depth exceeded"
-    // 17: "Arena capacity exceeded"
-    si code eq 1 {
-        firma _0 = json_err_putc(a, 85) + json_err_putc(a, 110) + json_err_putc(a, 101) + json_err_putc(a, 120);
-        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
-        firma _2 = json_err_putc(a, 101) + json_err_putc(a, 100) + json_err_putc(a, 32);
-        redde 0;
-    }
-    si code eq 2 {
-        firma _0 = json_err_puts_lit(a, 1);
-        firma _1 = json_err_putc(a, 101) + json_err_putc(a, 110) + json_err_putc(a, 100) + json_err_putc(a, 45);
-        firma _2 = json_err_putc(a, 111) + json_err_putc(a, 102) + json_err_putc(a, 45);
-        firma _3 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 112) + json_err_putc(a, 117) + json_err_putc(a, 116);
-        redde 0;
-    }
-    si code eq 3 {
-        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
-        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
-        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
-        firma _3 = json_err_putc(a, 74) + json_err_putc(a, 83) + json_err_putc(a, 79) + json_err_putc(a, 78) + json_err_putc(a, 32);
-        firma _4 = json_err_putc(a, 118) + json_err_putc(a, 97) + json_err_putc(a, 108) + json_err_putc(a, 117) + json_err_putc(a, 101);
-        redde 0;
-    }
-    si code eq 4 {
-        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
-        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
-        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
-        firma _3 = json_err_putc(a, 114) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 111) + json_err_putc(a, 114) + json_err_putc(a, 100) + json_err_putc(a, 32);
-        firma _4 = json_err_putc(a, 107) + json_err_putc(a, 101) + json_err_putc(a, 121) + json_err_putc(a, 32);
-        firma _5 = json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 108);
-        firma _6 = json_err_putc(a, 32) + json_err_putc(a, 111) + json_err_putc(a, 114) + json_err_putc(a, 32) + json_err_putc(a, 125);
-        redde 0;
-    }
-    si code eq 5 {
-        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
-        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
-        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
-        firma _3 = json_err_putc(a, 107) + json_err_putc(a, 101) + json_err_putc(a, 121) + json_err_putc(a, 32);
-        firma _4 = json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 108);
-        redde 0;
-    }
-    si code eq 6 {
-        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
-        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
-        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32) + json_err_putc(a, 58);
-        redde 0;
-    }
-    si code eq 7 {
-        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
-        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
-        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
-        firma _3 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 111) + json_err_putc(a, 114) + json_err_putc(a, 32) + json_err_putc(a, 125);
-        redde 0;
-    }
-    si code eq 8 {
-        firma _0 = json_err_puts_lit(a, 3);
-        firma _1 = json_err_putc(a, 32) + json_err_putc(a, 111) + json_err_putc(a, 114) + json_err_putc(a, 32) + json_err_putc(a, 93);
-        redde 0;
-    }
-    si code eq 9 {
-        firma _0 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 101) + json_err_putc(a, 120);
-        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116);
-        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
-        firma _3 = json_err_putc(a, 44) + json_err_putc(a, 32) + json_err_putc(a, 111) + json_err_putc(a, 114) + json_err_putc(a, 32) + json_err_putc(a, 93);
-        redde 0;
-    }
-    si code eq 10 {
-        firma _0 = json_err_putc(a, 32) + json_err_putc(a, 119) + json_err_putc(a, 104) + json_err_putc(a, 105) + json_err_putc(a, 108) + json_err_putc(a, 101) + json_err_putc(a, 32);
-        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 97) + json_err_putc(a, 114) + json_err_putc(a, 115) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
-        firma _2 = json_err_putc(a, 115) + json_err_putc(a, 116) + json_err_putc(a, 114) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
-        firma _3 = json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 108);
-        redde 0;
-    }
-    si code eq 11 {
-        firma _0 = json_err_putc(a, 32) + json_err_putc(a, 119) + json_err_putc(a, 104) + json_err_putc(a, 105) + json_err_putc(a, 108) + json_err_putc(a, 101) + json_err_putc(a, 32);
-        firma _1 = json_err_putc(a, 112) + json_err_putc(a, 97) + json_err_putc(a, 114) + json_err_putc(a, 115) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
-        firma _2 = json_err_putc(a, 110) + json_err_putc(a, 117) + json_err_putc(a, 109) + json_err_putc(a, 98) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 32);
-        firma _3 = json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 108);
-        redde 0;
-    }
-    si code eq 12 {
-        firma _0 = json_err_putc(a, 84) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 105) + json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103);
-        firma _1 = json_err_putc(a, 32) + json_err_putc(a, 103) + json_err_putc(a, 97) + json_err_putc(a, 114) + json_err_putc(a, 98) + json_err_putc(a, 97) + json_err_putc(a, 103) + json_err_putc(a, 101);
-        redde 0;
-    }
-    si code eq 13 {
-        firma _0 = json_err_putc(a, 78) + json_err_putc(a, 117) + json_err_putc(a, 109) + json_err_putc(a, 98) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 32);
-        firma _1 = json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 108) + json_err_putc(a, 32);
-        firma _2 = json_err_putc(a, 119) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 104) + json_err_putc(a, 32);
-        firma _3 = json_err_putc(a, 108) + json_err_putc(a, 101) + json_err_putc(a, 97) + json_err_putc(a, 100) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
-        firma _4 = json_err_putc(a, 122) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 111);
-        redde 0;
-    }
-    si code eq 14 {
-        // Exact aeson 2.2.3.0 spelling ("Unespected").
-        firma _0 = json_err_putc(a, 85) + json_err_putc(a, 110) + json_err_putc(a, 101) + json_err_putc(a, 115) + json_err_putc(a, 112) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 100) + json_err_putc(a, 32);
-        firma _1 = json_err_putc(a, 99) + json_err_putc(a, 111) + json_err_putc(a, 110) + json_err_putc(a, 116) + json_err_putc(a, 114) + json_err_putc(a, 111) + json_err_putc(a, 108) + json_err_putc(a, 32);
-        firma _2 = json_err_putc(a, 99) + json_err_putc(a, 104) + json_err_putc(a, 97) + json_err_putc(a, 114) + json_err_putc(a, 97) + json_err_putc(a, 99) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114);
-        firma _3 = json_err_puts_lit(a, 10);
-        redde 0;
-    }
-    si code eq 15 {
-        firma _0 = json_err_putc(a, 67) + json_err_putc(a, 97) + json_err_putc(a, 110) + json_err_putc(a, 110) + json_err_putc(a, 111) + json_err_putc(a, 116) + json_err_putc(a, 32);
-        firma _1 = json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 111) + json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 32);
-        firma _2 = json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 112) + json_err_putc(a, 117) + json_err_putc(a, 116) + json_err_putc(a, 58) + json_err_putc(a, 32);
-        firma _3 = json_err_putc(a, 68) + json_err_putc(a, 97) + json_err_putc(a, 116) + json_err_putc(a, 97) + json_err_putc(a, 46);
-        firma _4 = json_err_putc(a, 84) + json_err_putc(a, 101) + json_err_putc(a, 120) + json_err_putc(a, 116) + json_err_putc(a, 46);
-        firma _5 = json_err_putc(a, 73) + json_err_putc(a, 110) + json_err_putc(a, 116) + json_err_putc(a, 101) + json_err_putc(a, 114) + json_err_putc(a, 110) + json_err_putc(a, 97) + json_err_putc(a, 108) + json_err_putc(a, 46);
-        firma _6 = json_err_putc(a, 69) + json_err_putc(a, 110) + json_err_putc(a, 99) + json_err_putc(a, 111) + json_err_putc(a, 100) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 46);
-        firma _7 = json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 99) + json_err_putc(a, 111) + json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 85) + json_err_putc(a, 116) + json_err_putc(a, 102) + json_err_putc(a, 56) + json_err_putc(a, 58) + json_err_putc(a, 32);
-        firma _8 = json_err_putc(a, 73) + json_err_putc(a, 110) + json_err_putc(a, 118) + json_err_putc(a, 97) + json_err_putc(a, 108) + json_err_putc(a, 105) + json_err_putc(a, 100) + json_err_putc(a, 32);
-        firma _9 = json_err_putc(a, 85) + json_err_putc(a, 84) + json_err_putc(a, 70) + json_err_putc(a, 45) + json_err_putc(a, 56) + json_err_putc(a, 32);
-        firma _a = json_err_putc(a, 115) + json_err_putc(a, 116) + json_err_putc(a, 114) + json_err_putc(a, 101) + json_err_putc(a, 97) + json_err_putc(a, 109);
-        redde 0;
-    }
-    si code eq 16 {
-        firma _0 = json_err_putc(a, 77) + json_err_putc(a, 97) + json_err_putc(a, 120) + json_err_putc(a, 105) + json_err_putc(a, 109) + json_err_putc(a, 117) + json_err_putc(a, 109) + json_err_putc(a, 32);
-        firma _1 = json_err_putc(a, 110) + json_err_putc(a, 101) + json_err_putc(a, 115) + json_err_putc(a, 116) + json_err_putc(a, 105) + json_err_putc(a, 110) + json_err_putc(a, 103) + json_err_putc(a, 32);
-        firma _2 = json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 112) + json_err_putc(a, 116) + json_err_putc(a, 104) + json_err_putc(a, 32);
-        firma _3 = json_err_putc(a, 101) + json_err_putc(a, 120) + json_err_putc(a, 99) + json_err_putc(a, 101) + json_err_putc(a, 101) + json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 100);
-        redde 0;
-    }
-    // 17: "Arena capacity exceeded"
-    firma _0 = json_err_putc(a, 65) + json_err_putc(a, 114) + json_err_putc(a, 101) + json_err_putc(a, 110) + json_err_putc(a, 97) + json_err_putc(a, 32);
-    firma _1 = json_err_putc(a, 99) + json_err_putc(a, 97) + json_err_putc(a, 112) + json_err_putc(a, 97) + json_err_putc(a, 99) + json_err_putc(a, 105) + json_err_putc(a, 116) + json_err_putc(a, 121) + json_err_putc(a, 32);
-    firma _2 = json_err_putc(a, 101) + json_err_putc(a, 120) + json_err_putc(a, 99) + json_err_putc(a, 101) + json_err_putc(a, 101) + json_err_putc(a, 100) + json_err_putc(a, 101) + json_err_putc(a, 100);
-    redde 0;
+    si code eq 1 { redde json_err_puts(a, "Unexpected "); }
+    aliter si code eq 2 { redde json_err_puts(a, "Unexpected end-of-input"); }
+    aliter si code eq 3 { redde json_err_puts(a, ", expecting JSON value"); }
+    aliter si code eq 4 { redde json_err_puts(a, ", expecting record key literal or }"); }
+    aliter si code eq 5 { redde json_err_puts(a, ", expecting key literal"); }
+    aliter si code eq 6 { redde json_err_puts(a, ", expecting :"); }
+    aliter si code eq 7 { redde json_err_puts(a, ", expecting , or }"); }
+    aliter si code eq 8 { redde json_err_puts(a, ", expecting JSON value or ]"); }
+    aliter si code eq 9 { redde json_err_puts(a, ", expecting , or ]"); }
+    aliter si code eq 10 { redde json_err_puts(a, " while parsing string literal"); }
+    aliter si code eq 11 { redde json_err_puts(a, " while parsing number literal"); }
+    aliter si code eq 12 { redde json_err_puts(a, "Trailing garbage"); }
+    aliter si code eq 13 { redde json_err_puts(a, "Number literal with leading zero"); }
+    aliter si code eq 14 { redde json_err_puts(a, "Unespected control character while parsing string literal"); }
+    aliter si code eq 15 { redde json_err_puts(a, "Cannot decode input: Data.Text.Internal.Encoding.decodeUtf8: Invalid UTF-8 stream"); }
+    aliter si code eq 16 { redde json_err_puts(a, "Maximum nesting depth exceeded"); }
+    redde json_err_puts(a, "Arena capacity exceeded");
 }
 
 functio json_err_put_uint(a: &mutabilis JsonArena, n: mensura) -> mensura {
     si n ge 10 {
         firma _r = json_err_put_uint(a, n / 10);
     }
-    firma _c = json_err_putc(a, ((n residuum 10) + 48) sicut u8);
+    firma _c = json_err_putc(a, ((n % 10) + 48) sicut u8);
     redde 0;
 }
 
@@ -257,25 +140,17 @@ functio json_err_put_snippet(a: &mutabilis JsonArena, start: mensura) -> mensura
         si count ge 32 { rumpe; }
         firma b: u8 = (*a).inp[p];
         si b eq 34 {
-            firma _e = json_err_putc(a, 92) + json_err_putc(a, 34);
+            firma _e = json_err_puts(a, "\\\"");
+        } aliter si b eq 92 {
+            firma _e = json_err_puts(a, "\\\\");
+        } aliter si b eq 10 {
+            firma _e = json_err_puts(a, "\\n");
+        } aliter si b eq 13 {
+            firma _e = json_err_puts(a, "\\r");
+        } aliter si b eq 9 {
+            firma _e = json_err_puts(a, "\\t");
         } aliter {
-            si b eq 92 {
-                firma _e = json_err_putc(a, 92) + json_err_putc(a, 92);
-            } aliter {
-                si b eq 10 {
-                    firma _e = json_err_putc(a, 92) + json_err_putc(a, 110);
-                } aliter {
-                    si b eq 13 {
-                        firma _e = json_err_putc(a, 92) + json_err_putc(a, 114);
-                    } aliter {
-                        si b eq 9 {
-                            firma _e = json_err_putc(a, 92) + json_err_putc(a, 116);
-                        } aliter {
-                            firma _e = json_err_putc(a, b);
-                        }
-                    }
-                }
-            }
+            firma _e = json_err_putc(a, b);
         }
         p = p + 1;
         count = count + 1;
@@ -492,7 +367,7 @@ functio json_new_i64(a: &mutabilis JsonArena, n: i64) -> u32 {
         sign = 0;
     } aliter {
         dum mag gt 0 terminus 24 {
-            tmp[len] = ((mag residuum 10) + 48) sicut u8;
+            tmp[len] = ((mag % 10) + 48) sicut u8;
             mag = mag / 10;
             len = len + 1;
         }
@@ -538,7 +413,7 @@ functio d4_set_u64(d: &mutabilis JsonD4, slot: mensura, v: u64) -> mensura {
     mutabilis n: mensura = 0;
     mutabilis cur: u64 = v;
     dum cur gt 0 terminus 4 {
-        (*d).limbs[base + n] = (cur residuum 1073741824) sicut u32;
+        (*d).limbs[base + n] = (cur % 1073741824) sicut u32;
         cur = cur / 1073741824;
         n = n + 1;
     }
@@ -564,12 +439,12 @@ functio d4_mul_u64(d: &mutabilis JsonD4, slot: mensura, k: u64) -> mensura {
     mutabilis carry: u64 = 0;
     per i in 0..n {
         firma prod: u64 = ((*d).limbs[base + i] sicut u64) * k + carry;
-        (*d).limbs[base + i] = (prod residuum 1073741824) sicut u32;
+        (*d).limbs[base + i] = (prod % 1073741824) sicut u32;
         carry = prod / 1073741824;
     }
     dum carry gt 0 terminus 4 {
         si n lt 42 {
-            (*d).limbs[base + n] = (carry residuum 1073741824) sicut u32;
+            (*d).limbs[base + n] = (carry % 1073741824) sicut u32;
             n = n + 1;
         }
         carry = carry / 1073741824;
@@ -581,7 +456,7 @@ functio d4_mul_u64(d: &mutabilis JsonD4, slot: mensura, k: u64) -> mensura {
 functio d4_shl(d: &mutabilis JsonD4, slot: mensura, bits: mensura) -> mensura {
     si (*d).len[slot] eq 0 vel bits eq 0 { redde 0; }
     firma wshift: mensura = bits / 30;
-    firma bshift: mensura = bits residuum 30;
+    firma bshift: mensura = bits % 30;
     si bshift gt 0 {
         mutabilis mul: u64 = 1;
         per i in 0..bshift {
@@ -819,7 +694,7 @@ functio json_new_f64(a: &mutabilis JsonArena, x: f64) -> u32 {
     si e lt -1074 {
         mutabilis rsh: i64 = -1074 - e;
         dum rsh gt 0 terminus 54 {
-            m = m / 2;
+            m = m >> 1;
             rsh = rsh - 1;
         }
         e = -1074;
@@ -873,7 +748,7 @@ functio json_new_f64(a: &mutabilis JsonArena, x: f64) -> u32 {
     mutabilis bl: i64 = 0;
     mutabilis mt: u64 = m;
     dum mt gt 1 terminus 54 {
-        mt = mt / 2;
+        mt = mt >> 1;
         bl = bl + 1;
     }
     firma prod: i64 = (e + bl) * 78913;
@@ -934,25 +809,23 @@ functio json_new_f64(a: &mutabilis JsonArena, x: f64) -> u32 {
         si low ne 0 et high ne 2 {
             digits[dlen] = dig + 48;
             dlen = dlen + 1;
+        } aliter si low eq 0 et high ne 2 {
+            digits[dlen] = dig + 48;
+            dlen = dlen + 1;
+            gen_done = 1;
+        } aliter si low ne 0 et high eq 2 {
+            digits[dlen] = dig + 49;
+            dlen = dlen + 1;
+            gen_done = 1;
         } aliter {
-            si low eq 0 et high ne 2 {
+            // Both low and high: tie-break by comparing 2*r vs s.
+            firma _c = d4_copy(d4, 4, 0) + d4_mul_u64(d4, 4, 2);
+            si d4_cmp(d4, 4, 1) eq 0 {
                 digits[dlen] = dig + 48;
-                dlen = dlen + 1;
             } aliter {
-                si low ne 0 et high eq 2 {
-                    digits[dlen] = dig + 49;
-                    dlen = dlen + 1;
-                } aliter {
-                    // Both low and high: tie-break by comparing 2*r vs s.
-                    firma _c = d4_copy(d4, 4, 0) + d4_mul_u64(d4, 4, 2);
-                    si d4_cmp(d4, 4, 1) eq 0 {
-                        digits[dlen] = dig + 48;
-                    } aliter {
-                        digits[dlen] = dig + 49;
-                    }
-                    dlen = dlen + 1;
-                }
+                digits[dlen] = dig + 49;
             }
+            dlen = dlen + 1;
             gen_done = 1;
         }
     }
@@ -1019,7 +892,7 @@ functio json_parse_hex4(a: &mutabilis JsonArena) -> u32 {
     si h2 ge 16 { firma _e = json_fail_lit(a, 15); redde 65536; }
     si h3 ge 16 { firma _e = json_fail_lit(a, 15); redde 65536; }
     (*a).pos = (*a).pos + 4;
-    redde ((h0 sicut u32) * 4096) + ((h1 sicut u32) * 256) + ((h2 sicut u32) * 16) + (h3 sicut u32);
+    redde (((h0 sicut u32) << 12) | ((h1 sicut u32) << 8) | ((h2 sicut u32) << 4) | (h3 sicut u32));
 }
 
 functio json_push_utf8(a: &mutabilis JsonArena, cp: u32) -> u8 {
@@ -1027,23 +900,23 @@ functio json_push_utf8(a: &mutabilis JsonArena, cp: u32) -> u8 {
         redde json_str_push(a, cp sicut u8);
     }
     si cp lt 2048 {
-        firma b0: u8 = (192 + (cp / 64)) sicut u8;
-        firma b1: u8 = (128 + (cp residuum 64)) sicut u8;
+        firma b0: u8 = (192 | (cp >> 6)) sicut u8;
+        firma b1: u8 = (128 | (cp & 63)) sicut u8;
         si json_str_push(a, b0) eq 0 { redde 0; }
         redde json_str_push(a, b1);
     }
     si cp lt 65536 {
-        firma b0: u8 = (224 + (cp / 4096)) sicut u8;
-        firma b1: u8 = (128 + ((cp / 64) residuum 64)) sicut u8;
-        firma b2: u8 = (128 + (cp residuum 64)) sicut u8;
+        firma b0: u8 = (224 | (cp >> 12)) sicut u8;
+        firma b1: u8 = (128 | ((cp >> 6) & 63)) sicut u8;
+        firma b2: u8 = (128 | (cp & 63)) sicut u8;
         si json_str_push(a, b0) eq 0 { redde 0; }
         si json_str_push(a, b1) eq 0 { redde 0; }
         redde json_str_push(a, b2);
     }
-    firma b0: u8 = (240 + (cp / 262144)) sicut u8;
-    firma b1: u8 = (128 + ((cp / 4096) residuum 64)) sicut u8;
-    firma b2: u8 = (128 + ((cp / 64) residuum 64)) sicut u8;
-    firma b3: u8 = (128 + (cp residuum 64)) sicut u8;
+    firma b0: u8 = (240 | (cp >> 18)) sicut u8;
+    firma b1: u8 = (128 | ((cp >> 12) & 63)) sicut u8;
+    firma b2: u8 = (128 | ((cp >> 6) & 63)) sicut u8;
+    firma b3: u8 = (128 | (cp & 63)) sicut u8;
     si json_str_push(a, b0) eq 0 { redde 0; }
     si json_str_push(a, b1) eq 0 { redde 0; }
     si json_str_push(a, b2) eq 0 { redde 0; }
@@ -1506,7 +1379,7 @@ functio json_out_uint(a: &mutabilis JsonArena, n: u64) -> mensura {
     si n ge 10 {
         firma _r = json_out_uint(a, n / 10);
     }
-    firma _c = json_out_putc(a, ((n residuum 10) + 48) sicut u8);
+    firma _c = json_out_putc(a, ((n % 10) + 48) sicut u8);
     redde 0;
 }
 
@@ -1543,7 +1416,7 @@ functio json_encode_string_slice(a: &mutabilis JsonArena, off: u32, len: u32) ->
                             si b lt 32 {
                                 // aeson escapes all other control bytes < 0x20 as \u00xx (lowercase).
                                 firma _e0 = json_out_putc(a, 92) + json_out_putc(a, 117) + json_out_putc(a, 48) + json_out_putc(a, 48);
-                                firma _e1 = json_out_putc(a, json_hex_lower(b / 16)) + json_out_putc(a, json_hex_lower(b residuum 16));
+                                firma _e1 = json_out_putc(a, json_hex_lower(b >> 4)) + json_out_putc(a, json_hex_lower(b & 15));
                             } aliter {
                                 firma _e = json_out_putc(a, b);
                             }

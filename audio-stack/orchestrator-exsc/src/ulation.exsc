@@ -87,7 +87,7 @@ functio ul_round_i64(x: f64) -> i64 {
     si frac gt 0.5 {
         redde fl + 1;
     }
-    firma rem: i64 = fl - (fl / 2) * 2;
+    firma rem: i64 = fl % 2;
     si rem eq 0 {
         redde fl;
     }
@@ -97,12 +97,6 @@ functio ul_round_i64(x: f64) -> i64 {
 // Exact IEEE-754 f64 log2(x) for finite x > 0.0.
 // Range-reduces x into [sqrt(0.5), sqrt(2)] using exact powers of 2, then
 // evaluates ln(v) = 2*u*(1 + u^2/3 + u^4/5 + ... + u^18/19), u = (v-1)/(v+1).
-
-// Construct a 17-digit f64 constant from (hi * 10^8 + lo) * 10^-16
-// (avoids Exsecutor's EXS-E0308 float/int literal digit limit).
-functio ul_f64_16(hi: i64, lo: i64) -> f64 {
-    redde ((hi sicut f64) * 100000000.0 + (lo sicut f64)) * 1.0e-16;
-}
 
 functio ul_log2_f64(x: f64) -> f64 {
     si x le 0.0 {
@@ -157,7 +151,7 @@ functio ul_log2_f64(x: f64) -> f64 {
     si v lt 1.0  { v = v * 2.0;  exp2 = exp2 - 1;   }
 
     // Center v in [sqrt(0.5), sqrt(2)] so |u| <= 0.171573.
-    firma sqrt2: f64 = ul_f64_16(141421356, 23730951);
+    firma sqrt2: f64 = 1.4142135623730951;
     si v gt sqrt2 {
         v = v * 0.5;
         exp2 = exp2 + 1;
@@ -179,7 +173,7 @@ functio ul_log2_f64(x: f64) -> f64 {
     poly = poly * u2 + 1.0;
 
     firma ln_v: f64 = 2.0 * u * poly;
-    firma inv_ln2: f64 = ul_f64_16(144269504, 8889634);
+    firma inv_ln2: f64 = 1.4426950408889634;
     redde (exp2 sicut f64) + ln_v * inv_ln2;
 }
 
@@ -205,17 +199,17 @@ functio ul_midi_to_freq(note: i64) -> f64 {
     }
 
     mutabilis ratio: f64 = 1.0;
-    si semi eq 1  { ratio = ul_f64_16(105946309, 43592953); }
-    si semi eq 2  { ratio = ul_f64_16(112246204, 83093730); }
-    si semi eq 3  { ratio = ul_f64_16(118920711, 50027210); }
-    si semi eq 4  { ratio = ul_f64_16(125992104, 98948732); }
-    si semi eq 5  { ratio = ul_f64_16(133483985, 41700344); }
-    si semi eq 6  { ratio = ul_f64_16(141421356, 23730951); }
-    si semi eq 7  { ratio = ul_f64_16(149830707, 68766815); }
-    si semi eq 8  { ratio = ul_f64_16(158740105, 19681994); }
-    si semi eq 9  { ratio = ul_f64_16(168179283, 5074290); }
-    si semi eq 10 { ratio = ul_f64_16(178179743, 62806785); }
-    si semi eq 11 { ratio = ul_f64_16(188774862, 53633868); }
+    si semi eq 1       { ratio = 1.0594630943592953; }
+    aliter si semi eq 2  { ratio = 1.1224620483093730; }
+    aliter si semi eq 3  { ratio = 1.1892071150027210; }
+    aliter si semi eq 4  { ratio = 1.2599210498948732; }
+    aliter si semi eq 5  { ratio = 1.3348398541700344; }
+    aliter si semi eq 6  { ratio = 1.4142135623730951; }
+    aliter si semi eq 7  { ratio = 1.4983070768766815; }
+    aliter si semi eq 8  { ratio = 1.5874010519681994; }
+    aliter si semi eq 9  { ratio = 1.6817928305074290; }
+    aliter si semi eq 10 { ratio = 1.7817974362806785; }
+    aliter si semi eq 11 { ratio = 1.8877486253633868; }
 
     mutabilis f: f64 = 440.0 * ratio;
     dum oct gt 0 terminus 64 {
