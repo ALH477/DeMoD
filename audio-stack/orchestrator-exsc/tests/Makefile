@@ -32,7 +32,7 @@ $(BUILD)/shm_dump: shm_dump.c ../../orchestrator/cbits/demod_shm.h ../../orchest
 	$(CC) $(CFLAGS) -o $@ shm_dump.c
 
 $(BUILD)/rt_priv_shim.so: shim/rt_priv_shim.c | $(BUILD)
-	$(CC) $(CFLAGS) -shared -fPIC -o $@ $<
+	$(CC) $(CFLAGS) -shared -fPIC -o $@ $< -ldl
 
 need-orchestrator:
 	@test -n "$(ORCHESTRATOR)" || { echo "set ORCHESTRATOR=/path/to/demod-orchestrator" >&2; exit 2; }
