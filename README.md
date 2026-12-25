@@ -13,7 +13,7 @@
 
 DeMoD paints its own pixels. There is no OpenGL, no Vulkan, no shader, no browser engine hiding in the basement. The framebuffer is a flat `uint32_t*` of ARGB8888, and every rectangle, every glyph, every glowing scope trace gets rasterized one scanline at a time in plain C. SDL2 shows up for exactly three jobs: open a window, read input, blit the finished buffer. That is the whole contract with the outside world.
 
-You script the interface in Lua. The same script runs on a 320-pixel panel wired inside an instrument and on a 1080p desktop, because this thing was built to survive on hardware that has no business running a GUI. Underneath, an optional real-time audio stack (a C JACK engine + a Haskell orchestrator) can run on the same box or on another one across a mesh — see [Ecosystem](#ecosystem).
+You script the interface in Lua. The same script runs on a 320-pixel panel wired inside an instrument and on a 1080p desktop, because this thing was built to survive on hardware that has no business running a GUI. Underneath, an optional real-time audio stack (a C JACK engine + an Exsecutor/C11 orchestrator, with a Haskell fallback) can run on the same box or on another one across a mesh — see [Ecosystem](#ecosystem).
 
 **Four licenses, layered by component:** the GUI **framework** (this repo's root) is **MPL-2.0** — build anything on it, open or closed. The `dm.dcf` transport is **LGPL-3.0**. The dual-licensed engines — the **audio stack** (`audio-stack/`) and the **Quanta codec** (`quanta/`) — are **GPLv3-or-commercial**: GPLv3 for anyone who accepts its obligations, commercial use included, or a paid licence for anyone who does not. The **TERMINUS** app (`apps/terminus/`) is **PolyForm Shield 1.0.0** (source-available; any use, commercial included, except a competing product). They are separate programs (socket/shm IPC, or standalone CLIs), so taking only the framework never touches the GPL. Full breakdown in [`LICENSING.md`](LICENSING.md).
 
@@ -208,8 +208,9 @@ blobs are attached to releases.
 ## Audio stack (optional)
 
 `audio-stack/` holds a real-time audio backend the framework can drive over a socket +
-shared memory: **demod-rt** (a C JACK engine) and **demod-orchestrator** (a Haskell
-supervisor). They are **separate programs** — the framework does not depend on them, and
+shared memory: **demod-rt** (a C JACK engine) and **demod-orchestrator** (an Exsecutor +
+C11 supervisor, with the legacy Haskell implementation kept as `demod-orchestrator-haskell`).
+They are **separate programs** — the framework does not depend on them, and
 they run headless without any UI. They are **GPLv3-only OR commercial**, a different
 license from the MPL framework; see `audio-stack/README.md` and `LICENSING.md`.
 
@@ -347,7 +348,8 @@ demod-ui/                 # the framework — MPL-2.0
   Makefile  flake.nix
   audio-stack/            optional real-time audio backend — GPLv3/commercial (see LICENSING.md)
     rt-audio/             demod-rt engine (C, JACK)
-    orchestrator/         demod-orchestrator (Haskell)
+    orchestrator-exsc/    demod-orchestrator (Exsecutor + C11, default)
+    orchestrator/         demod-orchestrator-haskell (Haskell fallback)
     ipc/                  shared-memory + control-socket contract
   quanta/                 optional analysis-to-synthesis Faust-freeze codec — GPLv3/commercial
     src/  include/        analyzer + render + freeze CLIs, QSC format (C)

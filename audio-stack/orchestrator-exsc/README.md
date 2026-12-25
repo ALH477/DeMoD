@@ -5,17 +5,33 @@ Copyright (C) 2025-2026 DeMoD LLC
 SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
 -->
 
-This directory will hold a second implementation of `demod-orchestrator`
-(`audio-stack/orchestrator/`, Haskell), written as a pure Exsecutor core
-(protocol, state machine, supervision policy) plus a small portable C11 host
-(control socket, shared memory, fork/exec supervision of `demod-rt`, one poll
-loop). The layout follows `monarchy-handbook`: `exsc --emitte c` emits C that
-cross-compiles, including to riscv64.
+This directory holds the **default** implementation of `demod-orchestrator`,
+written as a pure Exsecutor core (protocol, state machine, supervision policy,
+Ulation YIN pitch detection + `--synth` note tracker, Marketplace bridge, and
+BLE-MIDI) plus a small portable C11 host (control socket, shared memory,
+fork/exec supervision of `demod-rt`, non-blocking HTTP & helper subprocesses,
+single `poll()` loop). The layout follows `monarchy-handbook`: `exsc --emitte c`
+emits portable C11 that cross-compiles cleanly to `riscv64`.
 
-**Status: PR 3 of 10.** The golden capture harness (`tests/`),
-the pure-Exsecutor JSON codec (`src/json.exsc`), and control-op dispatch
-(`src/control.exsc`) exist. The Haskell orchestrator is unchanged and remains
-the reference.
+**Status: Default (`packages.<system>.demod-orchestrator`).** Full parity with
+the Haskell orchestrator (`audio-stack/orchestrator/`) is proven across all 16
+recorded differential golden sessions, 6 pure-Exsecutor unit suites (byte-identical
+across x86-64 C11, freestanding `fasmg`, and `riscv64` under `qemu-riscv64`),
+and host integration tests for Marketplace pairing-code/QR helpers and BT-MIDI.
+The Haskell orchestrator remains intact as a fallback at
+`packages.<system>.demod-orchestrator-haskell`.
+
+### Migration & fallback
+
+- **CLI & wire protocol:** Identical flags, defaults (`--rt-core 4`, control
+  socket off unless `--control-socket PATH` is passed), JSON-lines control ops,
+  and shared-memory layouts. No caller changes are required.
+- **Falling back to Haskell:** Build or run `nix build .#demod-orchestrator-haskell`
+  (which installs `bin/demod-orchestrator`), or build directly from
+  `audio-stack/orchestrator/` with `cabal build`. Note that the Haskell fallback
+  is unavailable on `riscv64-linux` (GHC cannot bootstrap there); `riscv64`
+  always uses the Exsecutor build.
+- **Known divergences from Haskell:** See [Ported subsystems & documented divergences](#ported-subsystems--documented-divergences) below (3 intentional supervision bug fixes plus POSIX `strerror(errno)` wording for offline Marketplace reasons).
 
 ## Transports
 
@@ -542,41 +558,46 @@ make build-from-generated CC='riscv64-linux-gnu-gcc -static'
   2. (`supervisor.exsc`) Launch failure (exit 200–204) never enters `Running`, so `uptime_us` stays `0`.
   3. (`supervisor.exsc`) `get_health` reports live `uptime_us` while `Running` instead of `0`.
   4. (`marketplace.exsc` / C host) Offline `offline.reason` uses POSIX `strerror(errno)` (e.g. `"connect failed: Connection refused"`) rather than Haskell's `Network.Socket.connect` exception text.
-  5. (`marketplace.exsc` / C host) External subprocess helpers (`demod-pairing-code` / `qrencode`) are not spawned by the C host yet; `mkt_set_pairing_code` and URI encoding live in pure Exsecutor ready for wiring when a pairing-code binary is deployed.
+  5. *(Closed)* External subprocess helpers (`demod-pairing-code` and `qrencode`) are now wired in the C11 host as non-blocking `poll()`-driven subprocesses with pipe draining and 5 s timeout, with TTL caching, URI encoding, and `matrix-v1` ASCII QR normalization in pure Exsecutor (`marketplace.exsc`). Verified by `tests/run-marketplace-tests.py` (9/9) and `tests/run-marketplace-pairing-host-test.py` (4/4).
 - **Differential mode (`capture.py --differential`):** runs all 16 sessions; compares control replies as parsed JSON values (normalizing `children[*].uptime_us`), normalizes `offline.reason` to `<REASON>` (requiring a non-empty string) and `payload_len` on `payload_type=6` offline payloads, ignores `log:`/`final-log:` wording, and compares all other wire artifacts (`rt-log`, `rt-cmds`, SHM dumps, online marketplace payload byte-for-byte, socket mode, exit status, after-exit cleanup) strictly.
 
 ## Nix packaging & MonarchyOS `.txz`
 
-The root `flake.nix` packages `demod-orchestrator-exsc` from the committed
-`generated/*.gen.c` files using only the `stdenv` C11 compiler — no GHC, no
-`exsc`, and no `fasmg` are required. The Haskell `demod-orchestrator` package
-and the flake `default` package (`demod-ui`) are unchanged.
+The root `flake.nix` packages the Exsecutor orchestrator as the default
+`demod-orchestrator` from the committed `generated/*.gen.c` files using only
+the `stdenv` C11 compiler — no GHC, no `exsc`, and no `fasmg` are required.
+The legacy Haskell orchestrator is kept as `demod-orchestrator-haskell`, and
+the flake `default` package (`demod-ui`) is unchanged.
 
 ### Flake attributes
 
-- `packages.<system>.demod-orchestrator-exsc` — native build installing
-  `bin/demod-orchestrator-exsc`.
-- `packages.<system>.demod-orchestrator-exsc.compat` — opt-in second output
-  installing a `bin/demod-orchestrator` symlink pointing to
-  `$out/bin/demod-orchestrator-exsc`.
+- `packages.<system>.demod-orchestrator` — **default** (Exsecutor + C11),
+  installing `bin/demod-orchestrator` and a `bin/demod-orchestrator-exsc`
+  symlink. Builds natively on `x86_64-linux`, `aarch64-linux`, and
+  `riscv64-linux`.
+- `packages.<system>.demod-orchestrator-exsc` — alias for `demod-orchestrator`
+  (retains the `.compat` output for backwards compatibility).
 - `packages.<system>.demod-orchestrator-exsc-riscv64` — `riscv64-linux` cross
-  build via `pkgsCross.riscv64` (aliases `demod-orchestrator-exsc` on
-  `riscv64-linux`). `packages.riscv64-linux.demod-orchestrator-exsc` is also
-  defined natively.
-- `checks.<system>.demod-orchestrator-exsc` — runs the JSON, control, and
-  supervisor unit suites, `capture.py --lint`, and
-  `capture.py --differential --core-only` against the packaged binary inside
-  the Nix build sandbox.
+  build via `pkgsCross.riscv64` (aliases `demod-orchestrator` on
+  `riscv64-linux`).
+- `packages.<system>.demod-orchestrator-haskell` — legacy Haskell fallback
+  installing `bin/demod-orchestrator` (non-`riscv64` Linux only).
+- `checks.<system>.demod-orchestrator-exsc` — runs all 6 pure-Exsecutor unit
+  suites, `capture.py --lint`, all 16 differential golden sessions, and
+  `run-marketplace-pairing-host-test.py` against the packaged
+  `demod-orchestrator` binary inside the Nix build sandbox.
 
 ```sh
-# Native build (default out + opt-in compat symlink)
-nix build .#demod-orchestrator-exsc
-nix build .#demod-orchestrator-exsc.compat
+# Default orchestrator (Exsecutor + C11)
+nix build .#demod-orchestrator
+
+# Legacy Haskell fallback
+nix build .#demod-orchestrator-haskell
 
 # Cross-compile for riscv64 (Framework 13 FML13V01 / StarFive JH7110)
 nix build .#demod-orchestrator-exsc-riscv64
 
-# Run the sandboxed Nix check (unit suites + lint + 12 core differential sessions)
+# Run the sandboxed Nix check (all 6 unit suites + lint + 16 differential sessions + pairing/QR host test)
 nix build -L --no-link .#checks.x86_64-linux.demod-orchestrator-exsc
 ```
 
@@ -629,7 +650,7 @@ syscalls, zero heap allocation, <= 6 parameters per function):
 - **Marketplace (`src/marketplace.exsc` + C11 host plumbing):**
   - Pure Exsecutor owns bridge URL parsing (`http://<host>[:<port>][<basePath>]`), HTTP/1.1 GET request formatting, header/body splitting, the 5-endpoint polling state machine (`/v1/pairing/status`, `/v1/capabilities`, `/v1/slots`, `/v1/events?limit=24`, `/v1/effects/manifest`), offline grace-window transitions (`"degraded"` vs `"offline"`), pairing URI percent-encoding, and sorted-key JSON snapshot encoding for payload types `4` (online) and `6` (offline) via `json.exsc`.
   - `hospes_orchestrator.c` supplies only syscall plumbing: `/demod-mkt-shm` (65536 bytes, mode `0660`, atomic seqlock generation writes matching `demod_marketplace_shm.h`), a non-blocking TCP HTTP/1.1 client integrated into the single `poll()` loop (with `SO_ERROR` connect checks and 2 s per-request timeout), and local library/manifest/catalog file reads.
-  - Passes `11-marketplace-online` (byte-exact payload) and `12-marketplace-offline` in `capture.py --differential`, plus 7/7 host-less unit tests (`tests/run-marketplace-tests.py`) across x86-64 C, freestanding `fasmg` (syscall audit clean), and `riscv64` under `qemu-riscv64`.
+  - Passes `11-marketplace-online` (byte-exact payload) and `12-marketplace-offline` in `capture.py --differential`, 9/9 host-less unit tests (`tests/run-marketplace-tests.py`) across x86-64 C, freestanding `fasmg` (syscall audit clean), and `riscv64` under `qemu-riscv64`, plus 4/4 end-to-end helper subprocess tests (`tests/run-marketplace-pairing-host-test.py`).
 - **BLE-MIDI (`src/bt_midi.exsc` + optional `BT_MIDI=1` host wiring):**
   - Pure Exsecutor mirrors `DeMoD.BT.Bridge`: 100 Hz router state diffing and MIDI wire encoding for 14-bit pitch wheel (ch 16, ±2 semitones), FX param CC #0 (ch 1..16), FX bypass CC #127 (ch 1..16), and tempo Program Change (ch 1, clamped 0..127).
   - Default builds (`BT_MIDI=0`) match Haskell's Nix build and pass `13-bt-midi-disabled` verbatim (`--bt-midi requested but built without bt-midi flag; ignoring`).

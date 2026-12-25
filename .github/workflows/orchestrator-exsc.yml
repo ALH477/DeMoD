@@ -56,12 +56,16 @@ jobs:
           python3 tests/run-marketplace-tests.py --bin build/marketplace-test
           python3 tests/run-bt-midi-tests.py --bin build/bt-midi-test
 
-      - name: Build test helpers and run all 16 differential golden sessions
+      - name: Build test helpers and run all 16 differential golden sessions + pairing/QR host test
         run: |
           make -C audio-stack/orchestrator-exsc/tests all CFLAGS="-std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror"
           python3 audio-stack/orchestrator-exsc/tests/capture.py \
             --orchestrator "$(pwd)/audio-stack/orchestrator-exsc/build/demod-orchestrator-exsc" \
             --differential
+          python3 audio-stack/orchestrator-exsc/tests/run-marketplace-pairing-host-test.py \
+            --orchestrator "$(pwd)/audio-stack/orchestrator-exsc/build/demod-orchestrator-exsc" \
+            --fake-rt "$(pwd)/audio-stack/orchestrator-exsc/tests/build/fake_rt" \
+            --shim "$(pwd)/audio-stack/orchestrator-exsc/tests/build/rt_priv_shim.so"
 
       - name: Build BT_MIDI=1 with stub libdemod_bt and run BLE-MIDI host integration test
         run: |
@@ -83,10 +87,11 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@main
 
-      - name: Build native package (out + opt-in compat)
+      - name: Build default orchestrator package (Exsecutor) + compat alias
         run: |
+          nix build --no-link .#demod-orchestrator
           nix build --no-link .#demod-orchestrator-exsc
           nix build --no-link .#demod-orchestrator-exsc.compat
 
-      - name: Run Nix sandbox check (unit suites + lint + differential core sessions)
+      - name: Run Nix sandbox check (all unit suites + lint + 16 differential sessions + pairing/QR host test)
         run: nix build -L --no-link .#checks.x86_64-linux.demod-orchestrator-exsc

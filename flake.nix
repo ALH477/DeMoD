@@ -76,20 +76,23 @@
           };
         };
 
-        # demod-orchestrator: Haskell control daemon. bt-midi flag OFF (the BLE-MIDI
-        # peripheral lib is a separate, non-public dependency); built without it here.
-        demod-orchestrator =
+        # demod-orchestrator-haskell: legacy Haskell control daemon kept as a
+        # fallback alongside the default Exsecutor build. bt-midi flag OFF (the
+        # BLE-MIDI peripheral lib is a separate, non-public dependency).
+        # Does not build on riscv64-linux (GHC bootstrap).
+        demod-orchestrator-haskell =
           let
             base = pkgs.haskellPackages.callCabal2nix
               "demod-orchestrator" ./audio-stack/orchestrator { demod_bt = null; };
           in pkgs.haskell.lib.compose.appendConfigureFlags [ "--flag=-bt-midi" ] base;
 
-        # demod-orchestrator-exsc: Exsecutor-ported control daemon built from
-        # committed C11 output (audio-stack/orchestrator-exsc/generated/*.gen.c)
-        # + portable C11/POSIX host. Needs only the stdenv C compiler — no GHC,
-        # no exsc, no fasmg — so it builds natively and cross-compiles to riscv64.
-        # Default output ($out) installs bin/demod-orchestrator-exsc; the opt-in
-        # `compat` output adds bin/demod-orchestrator -> $out/bin/demod-orchestrator-exsc.
+        # demod-orchestrator (default) / demod-orchestrator-exsc: Exsecutor-ported
+        # control daemon built from committed C11 output
+        # (audio-stack/orchestrator-exsc/generated/*.gen.c) + portable C11/POSIX host.
+        # Needs only the stdenv C compiler — no GHC, no exsc, no fasmg — so it builds
+        # natively (including riscv64-linux) and cross-compiles to riscv64.
+        # Installs both bin/demod-orchestrator (default) and bin/demod-orchestrator-exsc;
+        # the `compat` output is retained as a backwards-compatible alias.
         mkOrchestratorExsc = p:
           p.stdenv.mkDerivation {
             pname = "demod-orchestrator-exsc";
@@ -115,8 +118,9 @@
             installPhase = ''
               runHook preInstall
               mkdir -p "$out/bin" "$compat/bin"
-              install -m755 orchestrator-exsc/build/demod-orchestrator-exsc "$out/bin/demod-orchestrator-exsc"
-              ln -s "$out/bin/demod-orchestrator-exsc" "$compat/bin/demod-orchestrator"
+              install -m755 orchestrator-exsc/build/demod-orchestrator-exsc "$out/bin/demod-orchestrator"
+              ln -s demod-orchestrator "$out/bin/demod-orchestrator-exsc"
+              ln -s "$out/bin/demod-orchestrator" "$compat/bin/demod-orchestrator"
               runHook postInstall
             '';
 
@@ -124,11 +128,12 @@
               description = "DeMoD real-time audio orchestrator (Exsecutor core + C11 host)";
               license = p.lib.licenses.gpl3Only;
               platforms = p.lib.platforms.linux;
-              mainProgram = "demod-orchestrator-exsc";
+              mainProgram = "demod-orchestrator";
             };
           };
 
         demod-orchestrator-exsc = mkOrchestratorExsc pkgs;
+        demod-orchestrator = demod-orchestrator-exsc;
         demod-orchestrator-exsc-riscv64 =
           if system == "riscv64-linux"
           then demod-orchestrator-exsc
@@ -340,6 +345,7 @@
           default = demod-ui;
           inherit demod-ui demod-rt demod-orchestrator
                   demod-orchestrator-exsc demod-orchestrator-exsc-riscv64
+                  demod-orchestrator-haskell
                   demod-ui-dcf demod-mixer
                   demod-remote-bridge dcf-ws-bridge quanta
                   demod-dcf-audiocast dcf-ffmpeg dcf-radio docker-runtime;
@@ -522,10 +528,17 @@
               (cd orchestrator-exsc && python3 tests/run-json-tests.py --bin build/json-test)
               (cd orchestrator-exsc && python3 tests/run-control-tests.py --bin build/control-test)
               (cd orchestrator-exsc && python3 tests/run-supervisor-tests.py --bin build/supervisor-test)
+              (cd orchestrator-exsc && python3 tests/run-ulation-tests.py --bin build/ulation-test)
+              (cd orchestrator-exsc && python3 tests/run-marketplace-tests.py --bin build/marketplace-test)
+              (cd orchestrator-exsc && python3 tests/run-bt-midi-tests.py --bin build/bt-midi-test)
               python3 orchestrator-exsc/tests/capture.py --lint
               python3 orchestrator-exsc/tests/capture.py \
-                --orchestrator "${demod-orchestrator-exsc}/bin/demod-orchestrator-exsc" \
-                --differential --core-only
+                --orchestrator "${demod-orchestrator}/bin/demod-orchestrator" \
+                --differential
+              python3 orchestrator-exsc/tests/run-marketplace-pairing-host-test.py \
+                --orchestrator "${demod-orchestrator}/bin/demod-orchestrator" \
+                --fake-rt orchestrator-exsc/tests/build/fake_rt \
+                --shim orchestrator-exsc/tests/build/rt_priv_shim.so
               runHook postCheck
             '';
             installPhase = ''
