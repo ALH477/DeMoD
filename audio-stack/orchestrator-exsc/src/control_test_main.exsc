@@ -1,0 +1,365 @@
+// audio-stack/orchestrator-exsc/src/control_test_main.exsc
+// Host-less stdin/stdout test driver for src/control.exsc.
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Derives only ambitus (stdin/stdout) from Mundus so the freestanding x86-64
+// fasmg build uses only read, write and exit_group.
+
+functio ct_init_host(host: &mutabilis HostInput) -> mensura {
+    (*host).hb_alive = 1;
+    (*host).hb_callbacks = 0;
+    (*host).hb_xruns = 0;
+    (*host).hb_cpu_load = 0.0;
+    (*host).hb_timestamp_us = 1000;
+    (*host).now_us = 1000;
+    (*host).setup_complete = 0;
+    (*host).rt_running = 1;
+    (*host).cmd_ring_full = 0;
+
+    (*host).child_count = 1;
+    // "demod-rt" = 100,101,109,111,100,45,114,116
+    (*host).child_name[0] = 100;
+    (*host).child_name[1] = 101;
+    (*host).child_name[2] = 109;
+    (*host).child_name[3] = 111;
+    (*host).child_name[4] = 100;
+    (*host).child_name[5] = 45;
+    (*host).child_name[6] = 114;
+    (*host).child_name[7] = 116;
+    (*host).child_name_len[0] = 8;
+    (*host).child_status[0] = CTL_STATUS_RUNNING;
+    (*host).child_restarts[0] = 0;
+    (*host).child_uptime_us[0] = 0;
+    redde 0;
+}
+
+functio ct_emit_arena_out(s: Scriptor, a: &mutabilis JsonArena) -> mensura {
+    mutabilis w: mensura = 0;
+    firma n: mensura = (*a).out_len;
+    per i in 0..n {
+        w = w + s.scribe_octeto((*a).out_buf[i]);
+    }
+    w = w + s.scribe_octeto(10);
+    redde w;
+}
+
+functio ct_parse_i64_token(a: &mutabilis JsonArena, start: mensura, end: mensura) -> i64 {
+    mutabilis p: mensura = start;
+    mutabilis neg: u8 = 0;
+    si p lt end et (*a).inp[p] eq 45 {
+        neg = 1;
+        p = p + 1;
+    }
+    mutabilis v: i64 = 0;
+    dum p lt end terminus 32 {
+        firma c: u8 = (*a).inp[p];
+        si c lt 48 vel c gt 57 { rumpe; }
+        v = v * 10 + ((c - 48) sicut i64);
+        p = p + 1;
+    }
+    si neg ne 0 { redde 0 - v; }
+    redde v;
+}
+
+functio ct_next_space(a: &mutabilis JsonArena, pos: mensura, len: mensura) -> mensura {
+    mutabilis p: mensura = pos;
+    dum p lt len terminus 16384 {
+        si (*a).inp[p] eq 32 { rumpe; }
+        p = p + 1;
+    }
+    redde p;
+}
+
+functio ct_skip_spaces(a: &mutabilis JsonArena, pos: mensura, len: mensura) -> mensura {
+    mutabilis p: mensura = pos;
+    dum p lt len terminus 16384 {
+        si (*a).inp[p] ne 32 { rumpe; }
+        p = p + 1;
+    }
+    redde p;
+}
+
+functio ct_emit_events(
+    s: Scriptor,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut
+) -> mensura {
+    mutabilis w: mensura = s.scribe("REPLY ");
+    w = w + ct_emit_arena_out(s, a);
+
+    firma clen: mensura = (*out).cmd_len;
+    si clen gt 0 {
+        firma _r = json_reset(a);
+        firma arr: u32 = json_new_array(a);
+        per i in 0..clen {
+            firma fv: f64 = (*out).cmd_floats[i] sicut f64;
+            firma _p = json_array_push(a, arr, json_new_f64(a, fv));
+        }
+        firma _e = json_encode(a, arr);
+        w = w + s.scribe("CMD ") + ct_emit_arena_out(s, a);
+    }
+    si (*out).reconfigure_rt ne 0 {
+        w = w + s.scribe("RECONF") + s.scribe_octeto(10);
+    }
+    si (*out).snapshot_updated ne 0 {
+        w = w + s.scribe("SNAP") + s.scribe_octeto(10);
+    }
+    w = w + s.scribe("END") + s.scribe_octeto(10);
+    redde w;
+}
+
+functio ct_emit_need(s: Scriptor, st: &mutabilis ControlState) -> mensura {
+    mutabilis w: mensura = s.scribe("NEED ");
+    si (*st).pending_load eq 2 {
+        w = w + s.scribe("synth ");
+    } aliter {
+        w = w + s.scribe("load ");
+    }
+    firma slot: i64 = (*st).pending_slot;
+    si slot ge 10 {
+        w = w + s.scribe_octeto(49);
+        w = w + s.scribe_octeto(((slot - 10) sicut u8) + 48);
+    } aliter {
+        w = w + s.scribe_octeto((slot sicut u8) + 48);
+    }
+    w = w + s.scribe_octeto(32);
+    firma plen: mensura = (*st).pending_raw_path_len;
+    per i in 0..plen {
+        w = w + s.scribe_octeto((*st).pending_raw_path[i]);
+    }
+    w = w + s.scribe_octeto(10);
+    redde w;
+}
+
+functio ct_handle_h_cmd(host: &mutabilis HostInput, a: &mutabilis JsonArena, len: mensura) -> mensura {
+    // H <alive> <callbacks> <xruns> <cpu_milli> <hb_us> <now_us> <status> <restarts> <uptime_us> <rt_running>
+    mutabilis p: mensura = ct_skip_spaces(a, 0, len);
+    mutabilis q: mensura = ct_next_space(a, p, len);
+    (*host).hb_alive = ct_parse_i64_token(a, p, q) sicut u8;
+
+    p = ct_skip_spaces(a, q, len); q = ct_next_space(a, p, len);
+    (*host).hb_callbacks = ct_parse_i64_token(a, p, q);
+
+    p = ct_skip_spaces(a, q, len); q = ct_next_space(a, p, len);
+    (*host).hb_xruns = ct_parse_i64_token(a, p, q);
+
+    p = ct_skip_spaces(a, q, len); q = ct_next_space(a, p, len);
+    firma cpu_milli: i64 = ct_parse_i64_token(a, p, q);
+    (*host).hb_cpu_load = ((cpu_milli sicut f64) / 1000.0) sicut f32;
+
+    p = ct_skip_spaces(a, q, len); q = ct_next_space(a, p, len);
+    (*host).hb_timestamp_us = ct_parse_i64_token(a, p, q);
+
+    p = ct_skip_spaces(a, q, len); q = ct_next_space(a, p, len);
+    (*host).now_us = ct_parse_i64_token(a, p, q);
+
+    p = ct_skip_spaces(a, q, len); q = ct_next_space(a, p, len);
+    (*host).child_status[0] = ct_parse_i64_token(a, p, q) sicut u8;
+
+    p = ct_skip_spaces(a, q, len); q = ct_next_space(a, p, len);
+    (*host).child_restarts[0] = ct_parse_i64_token(a, p, q);
+
+    p = ct_skip_spaces(a, q, len); q = ct_next_space(a, p, len);
+    (*host).child_uptime_us[0] = ct_parse_i64_token(a, p, q);
+
+    p = ct_skip_spaces(a, q, len); q = ct_next_space(a, p, len);
+    (*host).rt_running = ct_parse_i64_token(a, p, q) sicut u8;
+    redde 0;
+}
+
+publica functio initium(m: Mundus) -> u8 {
+    firma amb = m.ambitus();
+    sub ambitus = amb;
+    firma l = Lector.ab_introitu(amb);
+    firma s = Scriptor.ad_exitum(amb);
+
+    mutabilis arena: JsonArena = JsonArena {
+        inp: [0; 16384],
+        inp_len: 0,
+        pos: 0,
+        str_buf: [0; 32768],
+        str_len: 0,
+        node_kind: [0; 2048],
+        node_a: [0; 2048],
+        node_b: [0; 2048],
+        node_sign: [0; 2048],
+        node_exp: [0; 2048],
+        node_count: 0,
+        elem_val: [0; 2048],
+        elem_next: [0; 2048],
+        elem_count: 0,
+        mem_key_off: [0; 2048],
+        mem_key_len: [0; 2048],
+        mem_val: [0; 2048],
+        mem_next: [0; 2048],
+        mem_count: 0,
+        out_buf: [0; 32768],
+        out_len: 0,
+        err_buf: [0; 256],
+        err_len: 0,
+        has_err: 0,
+        depth: 0
+    };
+
+    mutabilis st: ControlState = ControlState {
+        version: 1,
+        has_setup_marker: 0,
+        pitch_hz: 0.0,
+        pitch_confidence: 0.0,
+        midi_note: -1,
+        tempo_bpm: 120.0,
+        tempo_beat_count: 0,
+        fx_bypass_mask: 0,
+        fx_params: [0.0; 16],
+        synth_mix_mode: 0,
+        synth_gain: 1.0,
+        snapshot_dirty: 0,
+        slot_loaded: [0; 16],
+        slot_path: [0; 4096],
+        slot_path_len: [0; 16],
+        slot_gain: [1.0; 16],
+        slot_pan: [0.0; 16],
+        slot_mute: [0; 16],
+        slot_solo: [0; 16],
+        pending_load: 0,
+        pending_slot: 0,
+        pending_id: [0; 256],
+        pending_id_len: 0,
+        pending_raw_path: [0; 256],
+        pending_raw_path_len: 0
+    };
+
+    mutabilis host: HostInput = HostInput {
+        hb_alive: 1,
+        hb_callbacks: 0,
+        hb_xruns: 0,
+        hb_cpu_load: 0.0,
+        hb_timestamp_us: 1000,
+        now_us: 1000,
+        setup_complete: 0,
+        rt_running: 1,
+        cmd_ring_full: 0,
+        child_count: 1,
+        child_name: [0; 256],
+        child_name_len: [0; 4],
+        child_status: [1; 4],
+        child_restarts: [0; 4],
+        child_uptime_us: [0; 4]
+    };
+
+    mutabilis out: ControlOut = ControlOut {
+        status: 0,
+        cmd_len: 0,
+        cmd_floats: [0.0; 4],
+        snapshot_updated: 0,
+        reconfigure_rt: 0
+    };
+
+    firma _ih = ct_init_host(host);
+
+    mutabilis loop_on: u8 = 1;
+    dum loop_on eq 1 terminus 65536 {
+        firma cmd_raw: u16 = l.lege_octeto();
+        si cmd_raw ge 256 { rumpe; }
+        firma cmd: u8 = cmd_raw sicut u8;
+        si cmd eq 10 { perge; }
+
+        firma _r = json_reset(arena);
+        mutabilis first_char: u8 = 1;
+        mutabilis len: mensura = 0;
+        dum loop_on eq 1 terminus 16384 {
+            firma ch: u16 = l.lege_octeto();
+            si ch ge 256 { rumpe; }
+            si ch eq 10 { rumpe; }
+            si first_char ne 0 {
+                first_char = 0;
+                si ch eq 32 { perge; }
+            }
+            si len lt JSON_MAX_INP {
+                arena.inp[len] = ch sicut u8;
+                len = len + 1;
+            }
+        }
+        arena.inp_len = len;
+
+        si cmd eq 90 { // 'Z': reset
+            firma _1 = ctl_init_state(st);
+            firma _2 = ct_init_host(host);
+            firma _w = s.scribe("OK") + s.scribe_octeto(10);
+            perge;
+        }
+        si cmd eq 77 { // 'M': setup marker <has_marker> <setup_complete>
+            mutabilis p: mensura = ct_skip_spaces(arena, 0, len);
+            mutabilis q: mensura = ct_next_space(arena, p, len);
+            st.has_setup_marker = ct_parse_i64_token(arena, p, q) sicut u8;
+            p = ct_skip_spaces(arena, q, len);
+            q = ct_next_space(arena, p, len);
+            host.setup_complete = ct_parse_i64_token(arena, p, q) sicut u8;
+            firma _w = s.scribe("OK") + s.scribe_octeto(10);
+            perge;
+        }
+        si cmd eq 83 { // 'S': preload slot <slot> <path>
+            mutabilis p: mensura = ct_skip_spaces(arena, 0, len);
+            mutabilis q: mensura = ct_next_space(arena, p, len);
+            firma slot: i64 = ct_parse_i64_token(arena, p, q);
+            p = ct_skip_spaces(arena, q, len);
+            si slot ge 0 et slot lt 16 {
+                firma sl: mensura = slot sicut mensura;
+                firma base: mensura = sl * CTL_PATH_CAP;
+                mutabilis plen: mensura = len - p;
+                si plen gt CTL_PATH_CAP { plen = CTL_PATH_CAP; }
+                per i in 0..plen {
+                    st.slot_path[base + i] = arena.inp[p + i];
+                }
+                st.slot_loaded[sl] = 1;
+                st.slot_path_len[sl] = plen;
+            }
+            firma _w = s.scribe("OK") + s.scribe_octeto(10);
+            perge;
+        }
+        si cmd eq 72 { // 'H': host health/supervisor state
+            firma _h = ct_handle_h_cmd(host, arena, len);
+            firma _w = s.scribe("OK") + s.scribe_octeto(10);
+            perge;
+        }
+        si cmd eq 70 { // 'F': cmd_ring_full <0|1>
+            mutabilis p: mensura = ct_skip_spaces(arena, 0, len);
+            mutabilis q: mensura = ct_next_space(arena, p, len);
+            host.cmd_ring_full = ct_parse_i64_token(arena, p, q) sicut u8;
+            firma _w = s.scribe("OK") + s.scribe_octeto(10);
+            perge;
+        }
+        si cmd eq 82 { // 'R': dispatch JSON request
+            firma _d = control_dispatch(st, host, arena, out);
+            si out.status eq CTL_NEED_HOST_PATH {
+                firma _w = ct_emit_need(s, st);
+            } aliter {
+                firma _w = ct_emit_events(s, arena, out);
+            }
+            perge;
+        }
+        si cmd eq 76 { // 'L': finish load <0|1> [canon_path]
+            mutabilis p: mensura = ct_skip_spaces(arena, 0, len);
+            mutabilis q: mensura = ct_next_space(arena, p, len);
+            firma exists: u8 = ct_parse_i64_token(arena, p, q) sicut u8;
+            p = ct_skip_spaces(arena, q, len);
+            firma clen: mensura = len - p;
+            per i in 0..clen {
+                arena.inp[i] = arena.inp[p + i];
+            }
+            arena.inp_len = clen;
+            firma _f = control_finish_load(st, host, arena, out, exists);
+            firma _w = ct_emit_events(s, arena, out);
+            perge;
+        }
+        si cmd eq 68 { // 'D': dump snapshot JSON
+            firma _e = control_encode_snapshot(st, arena);
+            firma _w = s.scribe("DUMP ") + ct_emit_arena_out(s, arena);
+            perge;
+        }
+    }
+
+    redde 0;
+}

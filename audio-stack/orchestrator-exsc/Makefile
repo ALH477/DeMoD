@@ -3,12 +3,12 @@
 # Copyright (C) 2025-2026 DeMoD LLC
 # SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
 #
-#   make                   emit C11 and build build/json-test with $(CC)
-#   make emit-c            emit build/json-test.gen.c on an x86-64 host
-#   make build-from-c      compile pre-emitted build/json-test.gen.c with $(CC)
+#   make                   emit C11 and build build/json-test and build/control-test with $(CC)
+#   make emit-c            emit build/json-test.gen.c and build/control-test.gen.c on an x86-64 host
+#   make build-from-c      compile pre-emitted *.gen.c with $(CC)
 #                          (e.g. CC='riscv64-linux-gnu-gcc -static' make build-from-c)
-#   make ref               build build/json-test.ref (freestanding x86-64 fasmg)
-#   make check             run JSON codec tests (and C11-vs-fasmg parity if ref exists)
+#   make ref               build freestanding x86-64 fasmg reference binaries (*.ref)
+#   make check             run JSON codec and control-dispatch tests (+ C11-vs-fasmg parity if ref exists)
 #   make clean             remove build/
 
 EXSECUTOR_DIR ?= /workspace/src/exsecutor
@@ -21,22 +21,27 @@ SYSCALL_AUDIT ?= $(EXSECUTOR_DIR)/tools/syscall-audit.sh
 CFLAGS ?= -std=c11 -O2 -Wall -Wextra -ffp-contract=off -fno-fast-math
 
 JSON_SRCS  := src/json.exsc src/json_test_main.exsc
+CTL_SRCS   := src/json.exsc src/control.exsc src/control_test_main.exsc
 JSON_HOST  := src/hospes_json_test.c
 BUILD      := build
 GEN_C      := $(BUILD)/json-test.gen.c
 BIN        := $(BUILD)/json-test
 REF        := $(BIN).ref
+CTL_GEN_C  := $(BUILD)/control-test.gen.c
+CTL_BIN    := $(BUILD)/control-test
+CTL_REF    := $(CTL_BIN).ref
 
 .PHONY: all emit-c build-from-c ref check clean
 
-all: $(BIN)
+all: $(BIN) $(CTL_BIN)
 
-emit-c: $(GEN_C)
+emit-c: $(GEN_C) $(CTL_GEN_C)
 
-build-from-c: $(GEN_C) $(JSON_HOST)
+build-from-c: $(GEN_C) $(CTL_GEN_C) $(JSON_HOST)
 	$(CC) $(CFLAGS) $(GEN_C) $(JSON_HOST) -o $(BIN)
+	$(CC) $(CFLAGS) $(CTL_GEN_C) $(JSON_HOST) -o $(CTL_BIN)
 
-ref: $(REF)
+ref: $(REF) $(CTL_REF)
 
 $(BUILD):
 	mkdir -p $@
@@ -54,8 +59,22 @@ $(REF): $(BUILD)/json-test.asm
 	INCLUDE=$(FASMG_INCLUDE) $(FASMG) $< $@
 	chmod +x $@
 
-check: $(BIN)
+$(CTL_GEN_C): $(CTL_SRCS) | $(BUILD)
+	$(EXSC) aedifica --hospes x86_64-linux --emitte c $(CTL_SRCS) -o $@
+
+$(CTL_BIN): $(CTL_GEN_C) $(JSON_HOST)
+	$(CC) $(CFLAGS) $(CTL_GEN_C) $(JSON_HOST) -o $@
+
+$(BUILD)/control-test.asm: $(CTL_SRCS) | $(BUILD)
+	$(EXSC) aedifica --hospes x86_64-linux $(CTL_SRCS) -o $@
+
+$(CTL_REF): $(BUILD)/control-test.asm
+	INCLUDE=$(FASMG_INCLUDE) $(FASMG) $< $@
+	chmod +x $@
+
+check: $(BIN) $(CTL_BIN)
 	python3 tests/run-json-tests.py --bin "$(BIN)" $(if $(wildcard $(REF)),--ref "$(REF)",)
+	python3 tests/run-control-tests.py --bin "$(CTL_BIN)" $(if $(wildcard $(CTL_REF)),--ref "$(CTL_REF)",)
 
 clean:
 	rm -rf $(BUILD)
