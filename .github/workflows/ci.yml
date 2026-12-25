@@ -95,6 +95,10 @@ jobs:
   # gated out). Engine stays Linux-only. See docs/remote-client.md.
   client-macos:
     name: client build (macOS)
+    # Disabled: the macOS runner keeps getting cancelled at ~15 min with no
+    # failing step, leaving CI red for reasons unrelated to the code.
+    # Re-enable by deleting the `if: false` line below.
+    if: false
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
