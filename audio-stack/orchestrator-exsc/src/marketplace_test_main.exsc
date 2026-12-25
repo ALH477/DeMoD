@@ -125,12 +125,12 @@ functio mt_emit_act(s: Scriptor, st: &mutabilis MktState, a: &mutabilis JsonAren
     firma _i = mt_write_u64(s, (*st).payload_type sicut u64);
     firma _j = s.scribe_octeto(32);
     firma _k = mt_write_u64(s, (*st).next_poll_us);
-    firma _nl = s.scribe_octeto(10);
+    firma _nl = s.scribe("\n");
 
     si act eq MKT_ACT_HTTP_GET {
         firma _r0 = s.scribe("REQ ");
         firma _r4 = mt_write_escaped_req(s, st);
-        firma _r5 = s.scribe_octeto(10);
+        firma _r5 = s.scribe("\n");
     }
     si act eq MKT_ACT_RUN_QRENCODE {
         firma _u0 = s.scribe("URI ");
@@ -139,7 +139,7 @@ functio mt_emit_act(s: Scriptor, st: &mutabilis MktState, a: &mutabilis JsonAren
             firma _uw = s.scribe_octeto((*st).uri_buf[ui]);
             ui = ui + 1;
         }
-        firma _un = s.scribe_octeto(10);
+        firma _un = s.scribe("\n");
     }
     si act eq MKT_ACT_PUBLISH {
         firma _p0 = s.scribe("PAY ");
@@ -148,7 +148,7 @@ functio mt_emit_act(s: Scriptor, st: &mutabilis MktState, a: &mutabilis JsonAren
             firma _w = s.scribe_octeto((*a).out_buf[i]);
             i = i + 1;
         }
-        firma _p4 = s.scribe_octeto(10);
+        firma _p4 = s.scribe("\n");
     }
     redde 1;
 }
@@ -170,7 +170,7 @@ functio mt_handle_line(
         firma pen: u64 = mt_parse_u64(lb);
         firma _r = mkt_init(st, poll_ms, off_ms, ttl, pen sicut u8);
         firma _o = s.scribe("OK");
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -203,14 +203,14 @@ functio mt_handle_line(
             firma _w = s.scribe_octeto((*st).base_path[k]);
             k = k + 1;
         }
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
     si cmd eq 66 {
         firma _r = mkt_cycle_init(st, a);
         firma _o = s.scribe("OK");
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -236,7 +236,7 @@ functio mt_handle_line(
         }
         firma _r = mkt_add_library_effect(st, a);
         firma _o = s.scribe("OK");
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -247,7 +247,7 @@ functio mt_handle_line(
         firma _cp = mt_copy_unescaped_to_inp(lb, a);
         firma _r = mkt_set_local_manifest(st, a, ex sicut u8);
         firma _o = s.scribe("OK");
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -258,7 +258,7 @@ functio mt_handle_line(
         firma _cp = mt_copy_unescaped_to_inp(lb, a);
         firma _r = mkt_set_catalog(st, a, ex sicut u8);
         firma _o = s.scribe("OK");
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -293,7 +293,7 @@ functio mt_handle_line(
             firma _w = s.scribe_octeto((*st).uri_buf[i]);
             i = i + 1;
         }
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -302,7 +302,7 @@ functio mt_handle_line(
         firma en: u64 = mt_parse_u64(lb);
         firma _r = mkt_set_qrencode_enabled(st, en sicut u8);
         firma _o = s.scribe("OK");
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -337,7 +337,7 @@ functio mt_handle_line(
         firma act: u8 = mkt_pairing_active(a, node);
         firma _0 = s.scribe("A ");
         firma _2 = mt_write_u64(s, act sicut u64);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 

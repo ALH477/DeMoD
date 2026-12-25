@@ -124,7 +124,7 @@ functio ut_write_nt_out(s: Scriptor, out: &mutabilis NoteTrackerOut) -> u8 {
         firma _h = s.scribe(")");
     }
     firma _9 = s.scribe("]");
-    firma _nl = s.scribe_octeto(10);
+    firma _nl = s.scribe("\n");
     redde 1;
 }
 
@@ -147,7 +147,7 @@ functio ut_handle_line(
         firma _u = ul_init(ul);
         firma _n = nt_init(nt, 0);
         firma _w = s.scribe("OK");
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -156,7 +156,7 @@ functio ut_handle_line(
         firma en: u64 = ut_parse_u64(lb);
         firma _n = nt_init(nt, en sicut u8);
         firma _w = s.scribe("OK");
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -185,7 +185,7 @@ functio ut_handle_line(
         firma _8 = ut_write_i64(s, cents_micro);
         firma _9 = s.scribe(" intune=");
         firma _a = ut_write_u64(s, intune sicut u64);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -196,7 +196,7 @@ functio ut_handle_line(
         firma hop: u8 = ul_feed_float(ul, nan_v);
         firma _1 = s.scribe("OK hop=");
         firma _2 = ut_write_u64(s, hop sicut u64);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -206,7 +206,7 @@ functio ut_handle_line(
         firma hop: u8 = ul_feed_float(ul, v sicut f32);
         firma _1 = s.scribe("OK hop=");
         firma _2 = ut_write_u64(s, hop sicut u64);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -224,7 +224,7 @@ functio ut_handle_line(
         }
         firma _1 = s.scribe("OK hop=");
         firma _2 = ut_write_u64(s, hop sicut u64);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -245,7 +245,7 @@ functio ut_handle_line(
         firma _a = ut_write_name(s, (*ul).last_midi);
         firma _b = s.scribe(" det=");
         firma _c = ut_write_u64(s, (*ul).detections);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -286,7 +286,7 @@ functio ut_handle_line(
         firma _8 = ut_write_u64(s, (*ul).detections);
         firma _9 = s.scribe(" midi=");
         firma _a = ut_write_i64(s, (*ul).last_midi);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -302,7 +302,7 @@ functio ut_handle_line(
         firma _6 = ut_write_u64(s, UL_DRAIN_BUDGET_US);
         firma _7 = s.scribe(" delay_us=");
         firma _8 = ut_write_u64(s, d);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
@@ -318,12 +318,12 @@ functio ut_handle_line(
         firma _8 = ut_write_u64(s, (*ul).evt_fx_errors);
         firma _9 = s.scribe(" unknown=");
         firma _a = ut_write_u64(s, (*ul).evt_unknown);
-        firma _nl = s.scribe_octeto(10);
+        firma _nl = s.scribe("\n");
         redde 1;
     }
 
     firma _e = s.scribe("ERR unknown");
-    firma _nl = s.scribe_octeto(10);
+    firma _nl = s.scribe("\n");
     redde 1;
 }
 

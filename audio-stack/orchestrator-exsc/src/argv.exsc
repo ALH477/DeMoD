@@ -157,8 +157,7 @@ functio argv_out_put_i64(out: &mutabilis ArgvOut, v: i64) -> u8 {
         redde 1;
     }
     dum mag gt 0 terminus 24 {
-        firma q: u64 = mag / 10;
-        firma d: u64 = mag - q * 10;
+        firma d: u64 = mag % 10;
         digits[n] = (48 + d) sicut u8;
         n = n + 1;
         mag = mag / 10;
@@ -171,65 +170,23 @@ functio argv_out_put_i64(out: &mutabilis ArgvOut, v: i64) -> u8 {
     redde 1;
 }
 
-functio argv_out_put_lit_core(out: &mutabilis ArgvOut) -> u8 {
-    // "--core"
-    firma _0 = argv_out_putc(out, 45);
-    firma _1 = argv_out_putc(out, 45);
-    firma _2 = argv_out_putc(out, 99);
-    firma _3 = argv_out_putc(out, 111);
-    firma _4 = argv_out_putc(out, 114);
-    firma _5 = argv_out_putc(out, 101);
-    redde 1;
-}
-
-functio argv_out_put_lit_faust_slot(out: &mutabilis ArgvOut) -> u8 {
-    // "--faust-slot"
-    firma _0  = argv_out_putc(out, 45);
-    firma _1  = argv_out_putc(out, 45);
-    firma _2  = argv_out_putc(out, 102);
-    firma _3  = argv_out_putc(out, 97);
-    firma _4  = argv_out_putc(out, 117);
-    firma _5  = argv_out_putc(out, 115);
-    firma _6  = argv_out_putc(out, 116);
-    firma _7  = argv_out_putc(out, 45);
-    firma _8  = argv_out_putc(out, 115);
-    firma _9  = argv_out_putc(out, 108);
-    firma _10 = argv_out_putc(out, 111);
-    firma _11 = argv_out_putc(out, 116);
-    redde 1;
-}
-
-functio argv_out_put_lit_instrument(out: &mutabilis ArgvOut) -> u8 {
-    // "instrument:"
-    firma _0  = argv_out_putc(out, 105);
-    firma _1  = argv_out_putc(out, 110);
-    firma _2  = argv_out_putc(out, 115);
-    firma _3  = argv_out_putc(out, 116);
-    firma _4  = argv_out_putc(out, 114);
-    firma _5  = argv_out_putc(out, 117);
-    firma _6  = argv_out_putc(out, 109);
-    firma _7  = argv_out_putc(out, 101);
-    firma _8  = argv_out_putc(out, 110);
-    firma _9  = argv_out_putc(out, 116);
-    firma _10 = argv_out_putc(out, 58);
+functio argv_out_puts(out: &mutabilis ArgvOut, t: textus) -> u8 {
+    firma v = t.octeti();
+    firma n: mensura = v.numerus();
+    per i in 0..n {
+        firma _p = argv_out_putc(out, v[i]);
+    }
     redde 1;
 }
 
 functio argv_slot_has_instrument_prefix(spec: &mutabilis ArgvSpec, slot: mensura) -> u8 {
-    firma len: mensura = (*spec).slot_len[slot];
-    si len lt 11 { redde 0; }
+    firma pfx = "instrument:".octeti();
+    firma plen: mensura = pfx.numerus();
+    si (*spec).slot_len[slot] lt plen { redde 0; }
     firma base: mensura = slot * ARGV_MAX_PATH;
-    si (*spec).slot_paths[base + 0]  ne 105 { redde 0; }
-    si (*spec).slot_paths[base + 1]  ne 110 { redde 0; }
-    si (*spec).slot_paths[base + 2]  ne 115 { redde 0; }
-    si (*spec).slot_paths[base + 3]  ne 116 { redde 0; }
-    si (*spec).slot_paths[base + 4]  ne 114 { redde 0; }
-    si (*spec).slot_paths[base + 5]  ne 117 { redde 0; }
-    si (*spec).slot_paths[base + 6]  ne 109 { redde 0; }
-    si (*spec).slot_paths[base + 7]  ne 101 { redde 0; }
-    si (*spec).slot_paths[base + 8]  ne 110 { redde 0; }
-    si (*spec).slot_paths[base + 9]  ne 116 { redde 0; }
-    si (*spec).slot_paths[base + 10] ne 58  { redde 0; }
+    per i in 0..plen {
+        si (*spec).slot_paths[base + i] ne pfx[i] { redde 0; }
+    }
     redde 1;
 }
 
@@ -247,7 +204,7 @@ functio argv_build(spec: &mutabilis ArgvSpec, out: &mutabilis ArgvOut) -> u8 {
 
     // argv[1]: "--core"
     firma _b1 = argv_out_begin_arg(out);
-    firma _c1 = argv_out_put_lit_core(out);
+    firma _c1 = argv_out_puts(out, "--core");
     firma _e1 = argv_out_end_arg(out);
 
     // argv[2]: "<rt_core>"
@@ -263,7 +220,7 @@ functio argv_build(spec: &mutabilis ArgvSpec, out: &mutabilis ArgvOut) -> u8 {
         si loaded ne 0 et slen gt 0 {
             // "--faust-slot"
             firma _bs0 = argv_out_begin_arg(out);
-            firma _cs0 = argv_out_put_lit_faust_slot(out);
+            firma _cs0 = argv_out_puts(out, "--faust-slot");
             firma _es0 = argv_out_end_arg(out);
 
             // "<s>"
@@ -277,7 +234,7 @@ functio argv_build(spec: &mutabilis ArgvSpec, out: &mutabilis ArgvOut) -> u8 {
             si is_synth ne 0 {
                 firma has_pfx: u8 = argv_slot_has_instrument_prefix(spec, s);
                 si has_pfx eq 0 {
-                    firma _ip = argv_out_put_lit_instrument(out);
+                    firma _ip = argv_out_puts(out, "instrument:");
                 }
             }
             firma base: mensura = s * ARGV_MAX_PATH;

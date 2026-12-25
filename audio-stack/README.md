@@ -37,7 +37,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
 ./build/demod-rt --help
 
 # orchestrator (Exsecutor + C11, default)
-make -C orchestrator-exsc build-from-generated CC=gcc
+make -C orchestrator-exsc all CC=gcc   # requires exsc on PATH (github:ALH477/exsecutor)
 # or, from the repo root:
 nix build .#demod-rt .#demod-orchestrator
 

@@ -518,35 +518,31 @@ zero policy in C.
 |---|---|
 | `src/orchestrator_bridge.exsc` | Pure-Exsecutor flat ABI bridge (`exs_orch_*`) so C never assumes struct offsets |
 | `src/hospes_orchestrator.c` | Portable C11/POSIX host: CLI, SHM IPC, AF_UNIX control socket, fork/exec + O_CLOEXEC exec pipe, self-pipe signals, single `poll()` loop |
-| `generated/*.gen.c` | Pre-emitted C11 from Exsecutor `517e1ab` (`exsc --emitte c`) for CI and cross-builds without `exsc`/`fasmg` |
+| `flake.nix` (`exsecutor` input) | Builds directly from `src/*.exsc` via `github:ALH477/exsecutor` (`6b6da04`) `lib.buildExsecutorCProgram` (no committed generated C) |
 
 ### Building, testing, and cross-compiling
 
 ```sh
 cd audio-stack/orchestrator-exsc
 
-# Build from committed generated/*.gen.c (no exsc or GHC needed):
-make build-from-generated CC=gcc
-python3 tests/run-json-tests.py --bin build/json-test
-python3 tests/run-control-tests.py --bin build/control-test
-python3 tests/run-supervisor-tests.py --bin build/supervisor-test
-python3 tests/run-ulation-tests.py --bin build/ulation-test
+# With Nix (recommended — pulls pinned exsc automatically):
+nix build .#demod-orchestrator
+nix build .#demod-orchestrator-exsc-riscv64
+nix build -L .#checks.x86_64-linux.demod-orchestrator-exsc
 
-python3 tests/run-marketplace-tests.py --bin build/marketplace-test
-python3 tests/run-bt-midi-tests.py --bin build/bt-midi-test
+# Without Nix (requires exsc from github:ALH477/exsecutor on PATH; on non-x86 hosts use exsecutor's tools/exsc-qemu.sh):
+make all CC=gcc
+make check
 
 # Run golden harness in differential mode (all 16 sessions):
 make check-differential
 
 # Optional: build with BLE-MIDI enabled (links -ldemod_bt; off by default):
-make build-from-generated CC=gcc BT_MIDI=1
+make orchestrator CC=gcc BT_MIDI=1
 
-# Regenerate & verify generated/*.gen.c on an x86-64 host with exsc:
-make sync-generated
-make check-generated
-
-# Cross-compile for riscv64 (MonarchyOS / Framework 13 FML13V01):
-make build-from-generated CC='riscv64-linux-gnu-gcc -static'
+# Cross-compile for riscv64 without Nix (emit C with riscv64-linux hospes, then cross-compile):
+make emit-c HOSPES=riscv64-linux
+make build-from-c CC='riscv64-linux-gnu-gcc -static'
 ```
 
 ### Ported subsystems & documented divergences
@@ -564,8 +560,12 @@ make build-from-generated CC='riscv64-linux-gnu-gcc -static'
 ## Nix packaging & MonarchyOS `.txz`
 
 The root `flake.nix` packages the Exsecutor orchestrator as the default
-`demod-orchestrator` from the committed `generated/*.gen.c` files using only
-the `stdenv` C11 compiler — no GHC, no `exsc`, and no `fasmg` are required.
+`demod-orchestrator` directly from `src/*.exsc` using `exsecutor`'s
+`lib.buildExsecutorCProgram` (pinned to `6b6da04`). When cross-compiling to
+`riscv64` via `pkgsCross.riscv64`, `exsc` runs natively on the `x86_64-linux`
+build host and only the emitted C11 is cross-compiled (no QEMU in build or
+runtime closure; no GHC required). On native `riscv64-linux` hosts, `exsecutor`
+wraps `exsc` under `qemu-x86_64` until a native `exsc` host lands.
 The legacy Haskell orchestrator is kept as `demod-orchestrator-haskell`, and
 the flake `default` package (`demod-ui`) is unchanged.
 
@@ -648,25 +648,3 @@ syscalls, zero heap allocation, <= 6 parameters per function):
   Exsecutor host, `ul_step_hop_bounded` runs at most one YIN detection per
   iteration on the newest 2048-sample window and skips any stale intermediate
   hops accumulated during the drain (recorded in `UlationState.skipped_hops`)
-  so YIN cannot fall unboundedly behind or starve control clients on slow cores
-  (e.g. JH7110 / QEMU TCG). Under <= 1 hop per drain (including all 16 recorded
-  Haskell sessions), observable output is byte-identical.
-- **Numerics:** YIN operates in `f64` over `f32`-quantized samples promoted via
-  `sicut f64`, with identical difference-function and left-fold CMNDF order as
-  Haskell; `ul_log2_f64` (10-term Horner `atanh` after exact power-of-2
-  centering) and `ul_midi_to_freq` (12-entry 17-digit semitone table built via
-  `ul_f64_16` to stay within Exsecutor's `EXS-E0308` literal digit limit) match
-  IEEE-754 double reference values across all 362 test cases and match Haskell
-  goldens `10-ulation-pitch` and `16-synth-note-tracker` byte-for-byte.
-
-
-## Marketplace bridge & BT-MIDI
-
-- **Marketplace (`src/marketplace.exsc` + C11 host plumbing):**
-  - Pure Exsecutor owns bridge URL parsing (`http://<host>[:<port>][<basePath>]`), HTTP/1.1 GET request formatting, header/body splitting, the 5-endpoint polling state machine (`/v1/pairing/status`, `/v1/capabilities`, `/v1/slots`, `/v1/events?limit=24`, `/v1/effects/manifest`), offline grace-window transitions (`"degraded"` vs `"offline"`), pairing URI percent-encoding, and sorted-key JSON snapshot encoding for payload types `4` (online) and `6` (offline) via `json.exsc`.
-  - `hospes_orchestrator.c` supplies only syscall plumbing: `/demod-mkt-shm` (65536 bytes, mode `0660`, atomic seqlock generation writes matching `demod_marketplace_shm.h`), a non-blocking TCP HTTP/1.1 client integrated into the single `poll()` loop (with `SO_ERROR` connect checks and 2 s per-request timeout), and local library/manifest/catalog file reads.
-  - Passes `11-marketplace-online` (byte-exact payload) and `12-marketplace-offline` in `capture.py --differential`, 9/9 host-less unit tests (`tests/run-marketplace-tests.py`) across x86-64 C, freestanding `fasmg` (syscall audit clean), and `riscv64` under `qemu-riscv64`, plus 4/4 end-to-end helper subprocess tests (`tests/run-marketplace-pairing-host-test.py`).
-- **BLE-MIDI (`src/bt_midi.exsc` + optional `BT_MIDI=1` host wiring):**
-  - Pure Exsecutor mirrors `DeMoD.BT.Bridge`: 100 Hz router state diffing and MIDI wire encoding for 14-bit pitch wheel (ch 16, ±2 semitones), FX param CC #0 (ch 1..16), FX bypass CC #127 (ch 1..16), and tempo Program Change (ch 1, clamped 0..127).
-  - Default builds (`BT_MIDI=0`) match Haskell's Nix build and pass `13-bt-midi-disabled` verbatim (`--bt-midi requested but built without bt-midi flag; ignoring`).
-  - `make BT_MIDI=1` compiles with `-DDEMOD_BT_MIDI` and links `-ldemod_bt` (calling `demod_bt_midi_start`, `demod_bt_midi_send`, `demod_bt_midi_stop`). Verified end-to-end with `tests/stub_demod_bt.c` and `tests/run-bt-midi-host-test.py`, plus 29/29 host-less unit tests (`tests/run-bt-midi-tests.py`) across x86-64 C, freestanding `fasmg` (syscall audit clean), and `riscv64` under `qemu-riscv64`.

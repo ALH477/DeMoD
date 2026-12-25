@@ -41,7 +41,7 @@ functio ct_emit_arena_out(s: Scriptor, a: &mutabilis JsonArena) -> mensura {
     per i in 0..n {
         w = w + s.scribe_octeto((*a).out_buf[i]);
     }
-    w = w + s.scribe_octeto(10);
+    w = w + s.scribe("\n");
     redde w;
 }
 
@@ -101,12 +101,12 @@ functio ct_emit_events(
         w = w + s.scribe("CMD ") + ct_emit_arena_out(s, a);
     }
     si (*out).reconfigure_rt ne 0 {
-        w = w + s.scribe("RECONF") + s.scribe_octeto(10);
+        w = w + s.scribe("RECONF\n");
     }
     si (*out).snapshot_updated ne 0 {
-        w = w + s.scribe("SNAP") + s.scribe_octeto(10);
+        w = w + s.scribe("SNAP\n");
     }
-    w = w + s.scribe("END") + s.scribe_octeto(10);
+    w = w + s.scribe("END\n");
     redde w;
 }
 
@@ -129,7 +129,7 @@ functio ct_emit_need(s: Scriptor, st: &mutabilis ControlState) -> mensura {
     per i in 0..plen {
         w = w + s.scribe_octeto((*st).pending_raw_path[i]);
     }
-    w = w + s.scribe_octeto(10);
+    w = w + s.scribe("\n");
     redde w;
 }
 
@@ -287,7 +287,7 @@ publica functio initium(m: Mundus) -> u8 {
         si cmd eq 90 { // 'Z': reset
             firma _1 = ctl_init_state(st);
             firma _2 = ct_init_host(host);
-            firma _w = s.scribe("OK") + s.scribe_octeto(10);
+            firma _w = s.scribe("OK\n");
             perge;
         }
         si cmd eq 77 { // 'M': setup marker <has_marker> <setup_complete>
@@ -297,7 +297,7 @@ publica functio initium(m: Mundus) -> u8 {
             p = ct_skip_spaces(arena, q, len);
             q = ct_next_space(arena, p, len);
             host.setup_complete = ct_parse_i64_token(arena, p, q) sicut u8;
-            firma _w = s.scribe("OK") + s.scribe_octeto(10);
+            firma _w = s.scribe("OK\n");
             perge;
         }
         si cmd eq 83 { // 'S': preload slot <slot> <path>
@@ -316,19 +316,19 @@ publica functio initium(m: Mundus) -> u8 {
                 st.slot_loaded[sl] = 1;
                 st.slot_path_len[sl] = plen;
             }
-            firma _w = s.scribe("OK") + s.scribe_octeto(10);
+            firma _w = s.scribe("OK\n");
             perge;
         }
         si cmd eq 72 { // 'H': host health/supervisor state
             firma _h = ct_handle_h_cmd(host, arena, len);
-            firma _w = s.scribe("OK") + s.scribe_octeto(10);
+            firma _w = s.scribe("OK\n");
             perge;
         }
         si cmd eq 70 { // 'F': cmd_ring_full <0|1>
             mutabilis p: mensura = ct_skip_spaces(arena, 0, len);
             mutabilis q: mensura = ct_next_space(arena, p, len);
             host.cmd_ring_full = ct_parse_i64_token(arena, p, q) sicut u8;
-            firma _w = s.scribe("OK") + s.scribe_octeto(10);
+            firma _w = s.scribe("OK\n");
             perge;
         }
         si cmd eq 82 { // 'R': dispatch JSON request
