@@ -7,6 +7,7 @@ on:
       - audio-stack/orchestrator-exsc/**
       - audio-stack/orchestrator/cbits/**
       - audio-stack/ipc/include/**
+      - flake.nix
       - .github/workflows/orchestrator-exsc.yml
   pull_request:
     branches: [main]
@@ -14,6 +15,7 @@ on:
       - audio-stack/orchestrator-exsc/**
       - audio-stack/orchestrator/cbits/**
       - audio-stack/ipc/include/**
+      - flake.nix
       - .github/workflows/orchestrator-exsc.yml
 
 permissions:
@@ -57,3 +59,20 @@ jobs:
           python3 audio-stack/orchestrator-exsc/tests/capture.py \
             --orchestrator "$(pwd)/audio-stack/orchestrator-exsc/build/demod-orchestrator-exsc" \
             --differential --core-only
+
+  nix-package:
+    name: orchestrator-exsc Nix package & sandbox check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Build native package (out + opt-in compat)
+        run: |
+          nix build --no-link .#demod-orchestrator-exsc
+          nix build --no-link .#demod-orchestrator-exsc.compat
+
+      - name: Run Nix sandbox check (unit suites + lint + differential core sessions)
+        run: nix build -L --no-link .#checks.x86_64-linux.demod-orchestrator-exsc

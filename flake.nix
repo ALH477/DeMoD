@@ -18,9 +18,10 @@
   };
 
   outputs = { self, nixpkgs, flake-utils, nix-appimage, hydramesh }:
-    # riscv64-linux too: ArchibaldOS ships DeMoD Mixer on StarFive JH7110 boards.
-    # The UI (C + SDL2 + Lua) builds there; the Haskell orchestrator may not
-    # (GHC on riscv64), and nothing asks for it on that platform.
+    # riscv64-linux too: MonarchyOS / ArchibaldOS ships DeMoD on StarFive JH7110
+    # boards (e.g. Framework 13 FML13V01). The UI (C + SDL2 + Lua), demod-rt,
+    # and demod-orchestrator-exsc (pure C11 from committed generated C) build
+    # there; the Haskell demod-orchestrator does not (GHC bootstrap on riscv64).
     flake-utils.lib.eachSystem (flake-utils.lib.defaultSystems ++ [ "riscv64-linux" ]) (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
@@ -82,6 +83,56 @@
             base = pkgs.haskellPackages.callCabal2nix
               "demod-orchestrator" ./audio-stack/orchestrator { demod_bt = null; };
           in pkgs.haskell.lib.compose.appendConfigureFlags [ "--flag=-bt-midi" ] base;
+
+        # demod-orchestrator-exsc: Exsecutor-ported control daemon built from
+        # committed C11 output (audio-stack/orchestrator-exsc/generated/*.gen.c)
+        # + portable C11/POSIX host. Needs only the stdenv C compiler — no GHC,
+        # no exsc, no fasmg — so it builds natively and cross-compiles to riscv64.
+        # Default output ($out) installs bin/demod-orchestrator-exsc; the opt-in
+        # `compat` output adds bin/demod-orchestrator -> $out/bin/demod-orchestrator-exsc.
+        mkOrchestratorExsc = p:
+          p.stdenv.mkDerivation {
+            pname = "demod-orchestrator-exsc";
+            version = "0.1.0";
+            src = nixpkgs.lib.fileset.toSource {
+              root = ./audio-stack;
+              fileset = nixpkgs.lib.fileset.unions [
+                ./audio-stack/orchestrator-exsc/Makefile
+                ./audio-stack/orchestrator-exsc/src
+                ./audio-stack/orchestrator-exsc/generated
+                ./audio-stack/ipc/include
+              ];
+            };
+
+            outputs = [ "out" "compat" ];
+
+            buildPhase = ''
+              runHook preBuild
+              make -C orchestrator-exsc build-from-generated CC="$CC"
+              runHook postBuild
+            '';
+
+            installPhase = ''
+              runHook preInstall
+              mkdir -p "$out/bin" "$compat/bin"
+              install -m755 orchestrator-exsc/build/demod-orchestrator-exsc "$out/bin/demod-orchestrator-exsc"
+              ln -s "$out/bin/demod-orchestrator-exsc" "$compat/bin/demod-orchestrator"
+              runHook postInstall
+            '';
+
+            meta = {
+              description = "DeMoD real-time audio orchestrator (Exsecutor core + C11 host)";
+              license = p.lib.licenses.gpl3Only;
+              platforms = p.lib.platforms.linux;
+              mainProgram = "demod-orchestrator-exsc";
+            };
+          };
+
+        demod-orchestrator-exsc = mkOrchestratorExsc pkgs;
+        demod-orchestrator-exsc-riscv64 =
+          if system == "riscv64-linux"
+          then demod-orchestrator-exsc
+          else mkOrchestratorExsc pkgs.pkgsCross.riscv64;
 
         # ── The quanta compiler (GPLv3-only OR commercial) ───────────
         # Analysis-to-synthesis codec: matching-pursuit analyzer -> QSC score ->
@@ -287,7 +338,9 @@
       in {
         packages = {
           default = demod-ui;
-          inherit demod-ui demod-rt demod-orchestrator demod-ui-dcf demod-mixer
+          inherit demod-ui demod-rt demod-orchestrator
+                  demod-orchestrator-exsc demod-orchestrator-exsc-riscv64
+                  demod-ui-dcf demod-mixer
                   demod-remote-bridge dcf-ws-bridge quanta
                   demod-dcf-audiocast dcf-ffmpeg dcf-radio docker-runtime;
 
@@ -442,6 +495,43 @@
             [ -n "''${BASH_VERSION:-}" ] && [ -f completions/dev.bash ] && \
               source completions/dev.bash 2>/dev/null || true
           '';
+        };
+
+        checks = {
+          demod-orchestrator-exsc = pkgs.stdenv.mkDerivation {
+            name = "demod-orchestrator-exsc-check";
+            src = nixpkgs.lib.fileset.toSource {
+              root = ./audio-stack;
+              fileset = nixpkgs.lib.fileset.unions [
+                ./audio-stack/orchestrator-exsc
+                ./audio-stack/ipc/include
+                ./audio-stack/orchestrator/cbits
+              ];
+            };
+            nativeBuildInputs = [ pkgs.python3 ];
+            dontConfigure = true;
+            buildPhase = ''
+              runHook preBuild
+              make -C orchestrator-exsc build-from-generated CC="$CC"
+              make -C orchestrator-exsc/tests all CC="$CC" CFLAGS="-std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror"
+              runHook postBuild
+            '';
+            doCheck = true;
+            checkPhase = ''
+              runHook preCheck
+              (cd orchestrator-exsc && python3 tests/run-json-tests.py --bin build/json-test)
+              (cd orchestrator-exsc && python3 tests/run-control-tests.py --bin build/control-test)
+              (cd orchestrator-exsc && python3 tests/run-supervisor-tests.py --bin build/supervisor-test)
+              python3 orchestrator-exsc/tests/capture.py --lint
+              python3 orchestrator-exsc/tests/capture.py \
+                --orchestrator "${demod-orchestrator-exsc}/bin/demod-orchestrator-exsc" \
+                --differential --core-only
+              runHook postCheck
+            '';
+            installPhase = ''
+              touch "$out"
+            '';
+          };
         };
       }
     ) // {
