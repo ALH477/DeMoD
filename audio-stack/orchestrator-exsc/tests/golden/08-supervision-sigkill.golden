@@ -1,0 +1,39 @@
+# session 08-supervision-sigkill
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --control-socket <WORK>/run/demod/control.sock --rt-core 2
+env: FAKE_RT_IGNORE_SIGTERM=1
+control socket: created
+wait-running: ok
+rt-log:
+  launch #1 argv=[<FAKE_RT>, --core, 2] affinity=2 sched=other/0 heartbeat=on mark=golden
+signal SIGINT
+exit: status 0
+final-log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] SIGKILL
+  [demod-rt] reaped
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

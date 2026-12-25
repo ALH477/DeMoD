@@ -1,0 +1,65 @@
+# session 15-rt-core-2-argv-affinity
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --control-socket <WORK>/run/demod/control.sock --rt-core 2
+env: FAKE_RT_SCRIPT_2=exit_after_ms=1000,exit_code=3
+control socket: created
+wait-running: ok
+rt-log:
+  launch #1 argv=[<FAKE_RT>, --core, 2] affinity=2 sched=other/0 heartbeat=on mark=golden
+connect c
+send  "{\"id\":\"load\",\"op\":\"load_fx\",\"slot\":0,\"path\":\"<WORK>/fx/a.so\"}"
+reply {"data":{"path":"<WORK>/fx/a.so","restart_rt":true,"slot":0},"id":"load","ok":true,"v":1}
+wait-launches 2: ok
+wait-running: ok
+rt-log:
+  launch #1 argv=[<FAKE_RT>, --core, 2] affinity=2 sched=other/0 heartbeat=on mark=golden
+  launch #2 argv=[<FAKE_RT>, --core, 2, --faust-slot, 0, <WORK>/fx/a.so] affinity=2 sched=other/0 heartbeat=on mark=golden
+wait-launches 3: ok
+wait-running: ok
+rt-log:
+  launch #1 argv=[<FAKE_RT>, --core, 2] affinity=2 sched=other/0 heartbeat=on mark=golden
+  launch #2 argv=[<FAKE_RT>, --core, 2, --faust-slot, 0, <WORK>/fx/a.so] affinity=2 sched=other/0 heartbeat=on mark=golden
+  launch #3 argv=[<FAKE_RT>, --core, 2, --faust-slot, 0, <WORK>/fx/a.so] affinity=2 sched=other/0 heartbeat=on mark=golden
+send  "{\"id\":\"h\",\"op\":\"get_health\"}"
+reply {"data":{"alive":true,"callbacks":0,"children":[{"name":"demod-rt","restarts":2,"status":"running","uptime_us":"<UPTIME>"}],"cpu_load":0,"hb_us":"<TIME>","now_us":"<TIME>","xruns":0},"id":"h","ok":true,"v":1}
+close c
+signal SIGTERM
+exit: status 0
+final-log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after <SEC>s: ChildExited (Exited ExitSuccess)
+  [demod-rt] exited after SIGTERM
+  [demod-rt] restart #1 in 200ms
+  [demod-rt] launching
+  [demod-rt] pid=<PID>
+  [demod-rt] exited after <SEC>s: ChildExited (Exited (ExitFailure 3))
+  [demod-rt] restart #2 in 400ms
+  [demod-rt] launching
+  [demod-rt] pid=<PID>
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after SIGTERM
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

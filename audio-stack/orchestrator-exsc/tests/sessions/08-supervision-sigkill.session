@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Shutdown of a child that ignores SIGTERM: the supervisor waits the
+# (hardcoded 5000 ms) shutdown timeout, then sends SIGKILL.
+arg --rt-core 2
+env FAKE_RT_IGNORE_SIGTERM=1
+wait-running
+rt-log
+signal INT
+wait-exit 15000

@@ -1,0 +1,43 @@
+# session 09-launch-failure
+start: <ORCHESTRATOR> --control-socket <WORK>/run/demod/control.sock --rt-core 2 --rt-binary <WORK>/no-such-demod-rt
+control socket: created
+wait-log child exec failed before startup completed: ok
+connect c
+send  "{\"id\":\"h\",\"op\":\"get_health\"}"
+reply {"data":{"alive":false,"callbacks":0,"children":[{"name":"demod-rt","restarts":0,"status":"failed","uptime_us":"<UPTIME>"}],"cpu_load":0,"hb_us":"<TIME>","now_us":"<TIME>","xruns":0},"id":"h","ok":true,"v":1}
+send  "{\"id\":\"load\",\"op\":\"load_fx\",\"slot\":0,\"path\":\"<WORK>/fx/a.so\"}"
+reply {"err":"demod-rt is not currently running","id":"load","ok":false,"v":1}
+log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<WORK>/no-such-demod-rt core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+  [demod-rt] launch failed: executeFile failed for <WORK>/no-such-demod-rt: <WORK>/no-such-demod-rt: executeFile: does not exist (No such file or directory)
+  [demod-rt] exited after <SEC>s: ChildExited (Exited (ExitFailure 204))
+  [demod-rt] launch failed: child exec failed before startup completed
+  [supervisor] 0 running, 1 failed
+close c
+final-log:
+  [orchestrator] shutdown requested
+  [supervisor] 0 running, 1 failed
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

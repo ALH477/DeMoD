@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Marketplace publisher whose bridge refuses connections: offline payload
+# (type 6). The reason string is OS-dependent and normalized.
+arg --rt-core 2
+marketplace offline
+wait-running
+sleep 1000
+dump mkt
+log

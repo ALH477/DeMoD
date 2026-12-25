@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Basic control-socket session: socket mode, health, ping, tempo, parameters,
+# slots, synth, FX load/unload, and the command ring / snapshot side effects.
+# The snapshot publish sequence depends on how the router 10 ms ticks line up
+# with the updates, so it is replaced with <SEQ> in this session.
+normalize-snapshot-sequence
+arg --rt-core 2
+setup-marker present
+faust a.so
+faust b.so
+wait-running
+stat-socket
+dump regions snapshot heartbeat cmd
+connect c
+send c {"v":1,"id":"health","op":"get_health"}
+send c {"v":1,"id":"ping","op":"ping"}
+send c {"v":1,"id":"tempo","op":"set_bpm","bpm":132.5}
+send c {"v":1,"id":7,"op":"set_bpm","bpm":100}
+send c {"v":1,"id":"param","op":"set_param","slot":0,"idx":3,"value":0.65}
+send c {"v":1,"id":"bypass","op":"bypass_fx","slot":2,"on":true}
+send c {"v":1,"id":"mode","verb":"synth.mode","args":{"mode":"synth-only"}}
+send c {"v":1,"id":"synth-gain","op":"synth.gain","value":0.5}
+send c {"v":1,"id":"note","op":"synth.note_on","slot":0,"note":69,"velocity":100}
+send c {"v":1,"id":"noteoff","op":"synth.note_off","slot":0,"note":69}
+send c {"v":1,"id":"alloff","op":"synth.all_notes_off","slot":0}
+send c {"v":1,"id":"gain","op":"set_gain","gain":0.8}
+send c {"v":1,"id":"sg","op":"set_slot_gain","slot":2,"gain":0.5}
+send c {"v":1,"id":"sp","op":"set_slot_pan","slot":2,"pan":-0.5}
+send c {"v":1,"id":"sm","op":"set_slot_mute","slot":3,"on":true}
+send c {"v":1,"id":"ss","op":"set_slot_solo","slot":3,"on":true}
+sleep 100
+dump cmd snapshot
+send c {"v":1,"id":"slots","op":"list_slots"}
+send c {"v":1,"id":"load","op":"load_fx","slot":0,"path":"{WORK}/fx/a.so"}
+wait-launches 2
+wait-running
+rt-log
+send c {"v":1,"id":"slots2","op":"list_slots"}
+send c {"v":1,"id":"synthload","op":"synth.load","slot":1,"args":{"path":"{WORK}/fx/b.so"}}
+wait-launches 3
+wait-running
+rt-log
+send c {"v":1,"id":"slots3","op":"list_slots"}
+send c {"v":1,"id":"unload","op":"unload_fx","slot":0}
+wait-launches 4
+wait-running
+send c {"v":1,"id":"synthunload","op":"synth.unload","slot":1}
+wait-launches 5
+wait-running
+send c {"v":1,"id":"slots4","op":"list_slots"}
+send c {"v":1,"id":"health2","op":"get_health"}
+rt-log
+rt-cmds
+dump snapshot
+close c
+signal TERM
+wait-exit

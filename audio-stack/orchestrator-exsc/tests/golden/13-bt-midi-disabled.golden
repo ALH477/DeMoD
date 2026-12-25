@@ -1,0 +1,39 @@
+# session 13-bt-midi-disabled
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --control-socket <WORK>/run/demod/control.sock --rt-core 2 --bt-midi --bt-midi-name Golden
+control socket: created
+wait-running: ok
+connect c
+send  "{\"id\":\"ping\",\"op\":\"ping\"}"
+reply {"data":{"pong":true,"queued":true},"id":"ping","ok":true,"v":1}
+close c
+log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [orchestrator] --bt-midi requested but built without bt-midi flag; ignoring
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+final-log:
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after SIGTERM
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

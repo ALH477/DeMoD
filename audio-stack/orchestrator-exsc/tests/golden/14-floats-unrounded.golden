@@ -1,0 +1,165 @@
+# session 14-floats-unrounded
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --control-socket <WORK>/run/demod/control.sock --rt-core 2
+control socket: created
+wait-running: ok
+connect c
+send  "{\"v\":1,\"id\":\"bpm440\",\"op\":\"set_bpm\",\"bpm\":440}"
+reply {"data":{"bpm":440},"id":"bpm440","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"bpm440.0\",\"op\":\"set_bpm\",\"bpm\":440.0}"
+reply {"data":{"bpm":440},"id":"bpm440.0","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"bpm440.5\",\"op\":\"set_bpm\",\"bpm\":440.5}"
+reply {"data":{"bpm":440.5},"id":"bpm440.5","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"bpm0.1\",\"op\":\"set_bpm\",\"bpm\":0.1}"
+reply {"data":{"bpm":0.1},"id":"bpm0.1","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"bpm1e-7\",\"op\":\"set_bpm\",\"bpm\":1e-7}"
+reply {"data":{"bpm":1.0e-7},"id":"bpm1e-7","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"bpm1e-5\",\"op\":\"set_bpm\",\"bpm\":1e-5}"
+reply {"data":{"bpm":1.0e-5},"id":"bpm1e-5","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"bpm0.0001\",\"op\":\"set_bpm\",\"bpm\":0.0001}"
+reply {"data":{"bpm":1.0e-4},"id":"bpm0.0001","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"bpmbig\",\"op\":\"set_bpm\",\"bpm\":123456789.125}"
+reply {"data":{"bpm":1.23456789125e8},"id":"bpmbig","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"bpm1e21\",\"op\":\"set_bpm\",\"bpm\":1e21}"
+reply {"data":{"bpm":1000000000000000000000},"id":"bpm1e21","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"bpm1e20\",\"op\":\"set_bpm\",\"bpm\":1e20}"
+reply {"data":{"bpm":100000000000000000000},"id":"bpm1e20","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"bpmexp\",\"op\":\"set_bpm\",\"bpm\":1.5E3}"
+reply {"data":{"bpm":1500},"id":"bpmexp","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"bpmnegexp\",\"op\":\"set_bpm\",\"bpm\":4.4e+2}"
+reply {"data":{"bpm":440},"id":"bpmnegexp","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p0\",\"op\":\"set_param\",\"slot\":0,\"idx\":0,\"value\":440}"
+reply {"data":{"idx":0,"slot":0,"value":440},"id":"p0","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p1\",\"op\":\"set_param\",\"slot\":0,\"idx\":1,\"value\":440.5}"
+reply {"data":{"idx":1,"slot":0,"value":440.5},"id":"p1","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p2\",\"op\":\"set_param\",\"slot\":0,\"idx\":2,\"value\":0.1}"
+reply {"data":{"idx":2,"slot":0,"value":0.1},"id":"p2","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p3\",\"op\":\"set_param\",\"slot\":0,\"idx\":3,\"value\":1e-7}"
+reply {"data":{"idx":3,"slot":0,"value":1.0e-7},"id":"p3","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p4\",\"op\":\"set_param\",\"slot\":0,\"idx\":4,\"value\":123456789.125}"
+reply {"data":{"idx":4,"slot":0,"value":1.23456789125e8},"id":"p4","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p5\",\"op\":\"set_param\",\"slot\":0,\"idx\":5,\"value\":-0.1}"
+reply {"data":{"idx":5,"slot":0,"value":-0.1},"id":"p5","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p6\",\"op\":\"set_param\",\"slot\":0,\"idx\":6,\"value\":-440.5}"
+reply {"data":{"idx":6,"slot":0,"value":-440.5},"id":"p6","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p7\",\"op\":\"set_param\",\"slot\":0,\"idx\":7,\"value\":-1e-7}"
+reply {"data":{"idx":7,"slot":0,"value":-1.0e-7},"id":"p7","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p8\",\"op\":\"set_param\",\"slot\":0,\"idx\":8,\"value\":0.1234567890123456789}"
+reply {"data":{"idx":8,"slot":0,"value":0.12345678901234568},"id":"p8","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p9\",\"op\":\"set_param\",\"slot\":0,\"idx\":9,\"value\":16777217}"
+reply {"data":{"idx":9,"slot":0,"value":16777217},"id":"p9","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p10\",\"op\":\"set_param\",\"slot\":0,\"idx\":10,\"value\":1e21}"
+reply {"data":{"idx":10,"slot":0,"value":1000000000000000000000},"id":"p10","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p11\",\"op\":\"set_param\",\"slot\":0,\"idx\":11,\"value\":0.30000000000000004}"
+reply {"data":{"idx":11,"slot":0,"value":0.30000000000000004},"id":"p11","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p12\",\"op\":\"set_param\",\"slot\":0,\"idx\":12,\"value\":-0.0}"
+reply {"data":{"idx":12,"slot":0,"value":0},"id":"p12","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p13\",\"op\":\"set_param\",\"slot\":0,\"idx\":13,\"value\":3.141592653589793}"
+reply {"data":{"idx":13,"slot":0,"value":3.141592653589793},"id":"p13","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p14\",\"op\":\"set_param\",\"slot\":0,\"idx\":14,\"value\":1.0e-3}"
+reply {"data":{"idx":14,"slot":0,"value":1.0e-3},"id":"p14","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"p15\",\"op\":\"set_param\",\"slot\":0,\"idx\":15,\"value\":2.5e-8}"
+reply {"data":{"idx":15,"slot":0,"value":2.5e-8},"id":"p15","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"g\",\"op\":\"set_gain\",\"gain\":0.1}"
+reply {"data":{"gain":0.1},"id":"g","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"g2\",\"op\":\"set_gain\",\"gain\":1e-7}"
+reply {"data":{"gain":1.0e-7},"id":"g2","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"sg\",\"op\":\"synth.gain\",\"value\":0.1}"
+reply {"data":{"value":0.1},"id":"sg","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"sg2\",\"op\":\"synth.gain\",\"value\":1e-7}"
+reply {"data":{"value":1.0e-7},"id":"sg2","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"slotg\",\"op\":\"set_slot_gain\",\"slot\":2,\"gain\":0.1}"
+reply {"data":{"gain":0.1,"slot":2},"id":"slotg","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"slotg2\",\"op\":\"set_slot_gain\",\"slot\":3,\"gain\":123456789.125}"
+reply {"data":{"gain":1.23456789125e8,"slot":3},"id":"slotg2","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"slotg3\",\"op\":\"set_slot_gain\",\"slot\":4,\"gain\":-0.25}"
+reply {"data":{"gain":-0.25,"slot":4},"id":"slotg3","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"pan\",\"op\":\"set_slot_pan\",\"slot\":2,\"pan\":-0.5}"
+reply {"data":{"pan":-0.5,"slot":2},"id":"pan","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"pan2\",\"op\":\"set_slot_pan\",\"slot\":4,\"pan\":-1e-7}"
+reply {"data":{"pan":-1.0e-7,"slot":4},"id":"pan2","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"pan3\",\"op\":\"set_slot_pan\",\"slot\":5,\"pan\":0.1}"
+reply {"data":{"pan":0.1,"slot":5},"id":"pan3","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"pan4\",\"op\":\"set_slot_pan\",\"slot\":6,\"pan\":-0.0}"
+reply {"data":{"pan":0,"slot":6},"id":"pan4","ok":true,"v":1}
+send  "{\"v\":1,\"id\":\"slots\",\"op\":\"list_slots\"}"
+reply {"data":{"bypass_mask":0,"count":16,"slots":[{"bypassed":false,"loaded":false,"path":null,"slot":0,"value":440},{"bypassed":false,"loaded":false,"path":null,"slot":1,"value":440.5},{"bypassed":false,"loaded":false,"path":null,"slot":2,"value":0.1},{"bypassed":false,"loaded":false,"path":null,"slot":3,"value":1.0e-7},{"bypassed":false,"loaded":false,"path":null,"slot":4,"value":123456790},{"bypassed":false,"loaded":false,"path":null,"slot":5,"value":-0.1},{"bypassed":false,"loaded":false,"path":null,"slot":6,"value":-440.5},{"bypassed":false,"loaded":false,"path":null,"slot":7,"value":-1.0e-7},{"bypassed":false,"loaded":false,"path":null,"slot":8,"value":0.12345679},{"bypassed":false,"loaded":false,"path":null,"slot":9,"value":16777216},{"bypassed":false,"loaded":false,"path":null,"slot":10,"value":1000000000000000000000},{"bypassed":false,"loaded":false,"path":null,"slot":11,"value":0.3},{"bypassed":false,"loaded":false,"path":null,"slot":12,"value":0},{"bypassed":false,"loaded":false,"path":null,"slot":13,"value":3.1415927},{"bypassed":false,"loaded":false,"path":null,"slot":14,"value":1.0e-3},{"bypassed":false,"loaded":false,"path":null,"slot":15,"value":2.5e-8}]},"id":"slots","ok":true,"v":1}
+dump cmd cmd-raw snapshot:
+  cmd_ring: capacity=4096 write_idx=113 read_idx=113 pending=0
+  cmd_ring: capacity=4096 write_idx=113 read_idx=113 pending=0
+    floats:
+  snapshot: sequence=<SEQ> dirty=1
+    pitch_hz=0 pitch_confidence=0 midi_note=-1
+    bpm=440 beat_count=0 fx_bypass_mask=0x00000000
+    fx_params=440,440.5,0.100000001,1.00000001e-07,123456792,-0.100000001,-440.5,-1.00000001e-07,0.123456791,16777216,1.00000002e+21,0.300000012,0,3.14159274,0.00100000005,2.50000003e-08
+    synth_mix_mode=0 synth_gain=1.00000001e-07 osc_route_version=0
+    bt_codec_id=0 bt_connected=0 sdr_center_freq_mhz=0 sdr_bandwidth_khz=0
+    timestamp_us=<TIME>
+    reserved_zero=1
+rt-cmds:
+  cmd 10 440
+  cmd 10 440
+  cmd 10 440.5
+  cmd 10 0.100000001
+  cmd 10 1.00000001e-07
+  cmd 10 9.99999975e-06
+  cmd 10 9.99999975e-05
+  cmd 10 123456792
+  cmd 10 1.00000002e+21
+  cmd 10 1.00000002e+20
+  cmd 10 1500
+  cmd 10 440
+  cmd 4 0 0 440
+  cmd 4 0 1 440.5
+  cmd 4 0 2 0.100000001
+  cmd 4 0 3 1.00000001e-07
+  cmd 4 0 4 123456792
+  cmd 4 0 5 -0.100000001
+  cmd 4 0 6 -440.5
+  cmd 4 0 7 -1.00000001e-07
+  cmd 4 0 8 0.123456791
+  cmd 4 0 9 16777216
+  cmd 4 0 10 1.00000002e+21
+  cmd 4 0 11 0.300000012
+  cmd 4 0 12 0
+  cmd 4 0 13 3.14159274
+  cmd 4 0 14 0.00100000005
+  cmd 4 0 15 2.50000003e-08
+  cmd 11 0.100000001
+  cmd 11 1.00000001e-07
+  cmd 12 2 0.100000001
+  cmd 12 3 123456792
+  cmd 12 4 -0.25
+  cmd 13 2 -0.5
+  cmd 13 4 -1.00000001e-07
+  cmd 13 5 0.100000001
+  cmd 13 6 0
+close c
+final-log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after SIGTERM
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

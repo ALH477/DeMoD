@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Default --rt-core (4) and initial --faust-lib slots, including gaps.
+arg --faust-lib {WORK}/fx/a.so --faust-lib {WORK}/fx/b.so
+faust a.so
+faust b.so
+wait-running
+rt-log
+connect c
+send c {"id":"slots","op":"list_slots"}
+send c {"id":"health","op":"get_health"}
+close c

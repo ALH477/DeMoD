@@ -1,0 +1,45 @@
+# session 11-marketplace-online
+start: <ORCHESTRATOR> --rt-binary <FAKE_RT> --control-socket <WORK>/run/demod/control.sock --marketplace --marketplace-poll-ms 200 --marketplace-library-dir <WORK>/library --marketplace-manifest <WORK>/manifest.json --marketplace-pairing-code-bin  --marketplace-pairing-code-file  --marketplace-bridge-url http://127.0.0.1:<PORT> --rt-core 2
+control socket: created
+wait-running: ok
+dump regions mkt:
+  regions:
+    /demod-params: size=896 mode=0600
+    /demod-audio-cmd: size=16576 mode=0600
+    /demod-audio-evt: size=16576 mode=0600
+    /demod-heartbeat: size=256 mode=0600
+    /demod-mkt-shm: size=65536 mode=0660
+  marketplace /demod-mkt-shm: size=65536 mode=0660 generation=<GEN> payload_type=4 payload_len=289
+    payload={"bridgeUrl":"http://127.0.0.1:<PORT>","capabilities":{"effects":true,"install":true},"catalog":[],"events":{"events":[]},"library":{"effects":[]},"manifest":{"installed":[]},"mode":"online","pairing":{"code":null,"status":{"pairing":{"active":true}},"uri":null},"slots":{"slots":[]},"v":1}
+bridge-requests: /v1/capabilities /v1/effects/manifest /v1/events?limit=24 /v1/pairing/status /v1/slots
+log:
+  [orchestrator] DeMoD Orchestrator starting
+  [orchestrator] config: rt=<FAKE_RT> core=2 prio=80 faust=0 plugins
+  [orchestrator] IPC regions created
+  [orchestrator] Ulation Engine initialized
+  [orchestrator] OSC Router initialized
+  [orchestrator] Supervisor initialized
+  [demod-rt] launching
+  [orchestrator] RT audio child spec registered
+  [demod-rt] pid=<PID>
+  [supervisor] supervisor active
+  [control] listening on <WORK>/run/demod/control.sock
+  [marketplace] Marketplace publisher enabled at http://127.0.0.1:<PORT>
+final-log:
+  [orchestrator] shutdown requested
+  [supervisor] supervisor exiting
+  [control] socket closed
+  [orchestrator] shutting down children
+  [supervisor] shutting down all children
+  [demod-rt] SIGTERM → <PID>
+  [demod-rt] exited after SIGTERM
+  [orchestrator] destroying IPC regions
+  [orchestrator] shutdown complete
+after-exit:
+  regions:
+    /demod-params: absent
+    /demod-audio-cmd: absent
+    /demod-audio-evt: absent
+    /demod-heartbeat: absent
+    /demod-mkt-shm: absent
+after-exit: control socket removed

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Dedicated assertion for MonarchyOS: --rt-core 2 must launch demod-rt with
+# "--core 2" and pin it to CPU 2 (affinity=2), on the first launch, after a
+# reconfigure restart (load_fx) and after a crash restart (child exit 3).
+# Monarchy's start script passes --rt-core 2 from DEMOD_RT_CORE.
+arg --rt-core 2
+env FAKE_RT_SCRIPT_2=exit_after_ms=1000,exit_code=3
+faust a.so
+wait-running
+rt-log
+connect c
+send c {"id":"load","op":"load_fx","slot":0,"path":"{WORK}/fx/a.so"}
+wait-launches 2
+wait-running
+rt-log
+wait-launches 3
+wait-running
+rt-log
+send c {"id":"h","op":"get_health"}
+close c
+signal TERM
+wait-exit

@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Marketplace publisher with a canned local bridge: status payload (type 4)
+# in the marketplace shm region.
+arg --rt-core 2
+marketplace online
+wait-running
+sleep 1000
+dump regions mkt
+bridge-requests
+log

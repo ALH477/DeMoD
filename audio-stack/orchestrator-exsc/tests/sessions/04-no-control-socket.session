@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Without --control-socket the control socket stays off (Haskell default),
+# while supervision and the router still run. Unused flags are accepted.
+# The snapshot publish sequence depends on how the router 10 ms ticks line up
+# with the updates, so it is replaced with <SEQ> in this session.
+normalize-snapshot-sequence
+no-control-socket
+arg --rt-core 2 --data-dir {WORK}/data --restart-delay-ms 5 --max-restart-ms 6 --shutdown-timeout-ms 7
+wait-running
+connect-expect-fail
+dump regions heartbeat snapshot
+rt-log
+signal TERM
+wait-exit
