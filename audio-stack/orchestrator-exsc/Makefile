@@ -1,15 +1,19 @@
-# audio-stack/orchestrator-exsc/Makefile -- build the Exsecutor orchestrator core.
+# audio-stack/orchestrator-exsc/Makefile -- build the Exsecutor orchestrator core & C11 host.
 #
 # Copyright (C) 2025-2026 DeMoD LLC
 # SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
 #
-#   make                   emit C11 and build build/json-test and build/control-test with $(CC)
-#   make emit-c            emit build/json-test.gen.c and build/control-test.gen.c on an x86-64 host
-#   make build-from-c      compile pre-emitted *.gen.c with $(CC)
-#                          (e.g. CC='riscv64-linux-gnu-gcc -static' make build-from-c)
-#   make ref               build freestanding x86-64 fasmg reference binaries (*.ref)
-#   make check             run JSON codec and control-dispatch tests (+ C11-vs-fasmg parity if ref exists)
-#   make clean             remove build/
+#   make                       emit C11 and build test binaries + demod-orchestrator-exsc
+#   make emit-c                emit build/*.gen.c on an x86-64 host with exsc
+#   make sync-generated        emit committed generated/*.gen.c on an x86-64 host with exsc
+#   make check-generated       verify generated/*.gen.c matches fresh exsc output byte-for-byte
+#   make build-from-c          compile build/*.gen.c with $(CC)
+#   make build-from-generated  compile committed generated/*.gen.c with $(CC) (no exsc needed;
+#                              used by CI and cross-builds, e.g. CC='riscv64-linux-gnu-gcc -static')
+#   make ref                   build freestanding x86-64 fasmg reference test binaries (*.ref)
+#   make check                 run JSON, control, and supervisor tests
+#   make check-differential    run golden harness in --differential --core-only mode
+#   make clean                 remove build/
 
 EXSECUTOR_DIR ?= /workspace/src/exsecutor
 EXSC          ?= $(EXSECUTOR_DIR)/build/exsc
@@ -18,33 +22,85 @@ FASMG         ?= /nix/store/80n8zjni6nc3lbnf86xp5pzih4fhpbzp-fasmg-l8vn/bin/fasm
 FASMG_INCLUDE ?= $(EXSECUTOR_DIR)/vendor/fasmg-x86
 SYSCALL_AUDIT ?= $(EXSECUTOR_DIR)/tools/syscall-audit.sh
 
-CFLAGS ?= -std=c11 -O2 -Wall -Wextra -ffp-contract=off -fno-fast-math
+CFLAGS     ?= -std=c11 -O2 -Wall -Wextra -Werror -ffp-contract=off -fno-fast-math
+HOST_LIBS  ?= -lrt
 
 JSON_SRCS  := src/json.exsc src/json_test_main.exsc
 CTL_SRCS   := src/json.exsc src/control.exsc src/control_test_main.exsc
+SUP_SRCS   := src/argv.exsc src/supervisor.exsc src/supervisor_test_main.exsc
+ORCH_SRCS  := src/json.exsc src/control.exsc src/argv.exsc src/supervisor.exsc src/orchestrator_bridge.exsc
+
 JSON_HOST  := src/hospes_json_test.c
+ORCH_HOST  := src/hospes_orchestrator.c
+
 BUILD      := build
+GENERATED  := generated
+
 GEN_C      := $(BUILD)/json-test.gen.c
 BIN        := $(BUILD)/json-test
 REF        := $(BIN).ref
+
 CTL_GEN_C  := $(BUILD)/control-test.gen.c
 CTL_BIN    := $(BUILD)/control-test
 CTL_REF    := $(CTL_BIN).ref
 
-.PHONY: all emit-c build-from-c ref check clean
+SUP_GEN_C  := $(BUILD)/supervisor-test.gen.c
+SUP_BIN    := $(BUILD)/supervisor-test
+SUP_REF    := $(SUP_BIN).ref
 
-all: $(BIN) $(CTL_BIN)
+ORCH_GEN_C := $(BUILD)/orchestrator-core.gen.c
+ORCH_BIN   := $(BUILD)/demod-orchestrator-exsc
 
-emit-c: $(GEN_C) $(CTL_GEN_C)
+.PHONY: all orchestrator supervisor emit-c emit-c-supervisor sync-generated check-generated \
+        build-from-c build-from-c-supervisor build-from-generated \
+        ref ref-supervisor check check-supervisor check-differential clean
 
-build-from-c: $(GEN_C) $(CTL_GEN_C) $(JSON_HOST)
-	$(CC) $(CFLAGS) $(GEN_C) $(JSON_HOST) -o $(BIN)
-	$(CC) $(CFLAGS) $(CTL_GEN_C) $(JSON_HOST) -o $(CTL_BIN)
+all: $(BIN) $(CTL_BIN) $(SUP_BIN) $(ORCH_BIN)
 
-ref: $(REF) $(CTL_REF)
+orchestrator: $(ORCH_BIN)
+
+supervisor: $(SUP_BIN)
+
+emit-c: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(ORCH_GEN_C)
+
+emit-c-supervisor: $(SUP_GEN_C)
 
 $(BUILD):
 	mkdir -p $@
+
+$(GENERATED):
+	mkdir -p $@
+
+sync-generated: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(ORCH_GEN_C) | $(GENERATED)
+	cp $(GEN_C) $(GENERATED)/json-test.gen.c
+	cp $(CTL_GEN_C) $(GENERATED)/control-test.gen.c
+	cp $(SUP_GEN_C) $(GENERATED)/supervisor-test.gen.c
+	cp $(ORCH_GEN_C) $(GENERATED)/orchestrator-core.gen.c
+
+check-generated: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(ORCH_GEN_C)
+	diff -u $(GENERATED)/json-test.gen.c $(GEN_C)
+	diff -u $(GENERATED)/control-test.gen.c $(CTL_GEN_C)
+	diff -u $(GENERATED)/supervisor-test.gen.c $(SUP_GEN_C)
+	diff -u $(GENERATED)/orchestrator-core.gen.c $(ORCH_GEN_C)
+
+build-from-c: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(ORCH_GEN_C) $(JSON_HOST) $(ORCH_HOST)
+	$(CC) $(CFLAGS) $(GEN_C) $(JSON_HOST) -o $(BIN)
+	$(CC) $(CFLAGS) $(CTL_GEN_C) $(JSON_HOST) -o $(CTL_BIN)
+	$(CC) $(CFLAGS) $(SUP_GEN_C) $(JSON_HOST) -o $(SUP_BIN)
+	$(CC) $(CFLAGS) $(ORCH_GEN_C) $(ORCH_HOST) -o $(ORCH_BIN) $(HOST_LIBS)
+
+build-from-c-supervisor: $(SUP_GEN_C) $(JSON_HOST)
+	$(CC) $(CFLAGS) $(SUP_GEN_C) $(JSON_HOST) -o $(SUP_BIN)
+
+build-from-generated: $(JSON_HOST) $(ORCH_HOST) | $(BUILD)
+	$(CC) $(CFLAGS) $(GENERATED)/json-test.gen.c $(JSON_HOST) -o $(BIN)
+	$(CC) $(CFLAGS) $(GENERATED)/control-test.gen.c $(JSON_HOST) -o $(CTL_BIN)
+	$(CC) $(CFLAGS) $(GENERATED)/supervisor-test.gen.c $(JSON_HOST) -o $(SUP_BIN)
+	$(CC) $(CFLAGS) $(GENERATED)/orchestrator-core.gen.c $(ORCH_HOST) -o $(ORCH_BIN) $(HOST_LIBS)
+
+ref: $(REF) $(CTL_REF) $(SUP_REF)
+
+ref-supervisor: $(SUP_REF)
 
 $(GEN_C): $(JSON_SRCS) | $(BUILD)
 	$(EXSC) aedifica --hospes x86_64-linux --emitte c $(JSON_SRCS) -o $@
@@ -72,30 +128,6 @@ $(CTL_REF): $(BUILD)/control-test.asm
 	INCLUDE=$(FASMG_INCLUDE) $(FASMG) $< $@
 	chmod +x $@
 
-check: $(BIN) $(CTL_BIN)
-	python3 tests/run-json-tests.py --bin "$(BIN)" $(if $(wildcard $(REF)),--ref "$(REF)",)
-	python3 tests/run-control-tests.py --bin "$(CTL_BIN)" $(if $(wildcard $(CTL_REF)),--ref "$(CTL_REF)",)
-
-clean:
-	rm -rf $(BUILD)
-
-# --- Supervisor state machine & child argv (PR 5) ---
-SUP_SRCS  := src/argv.exsc src/supervisor.exsc src/supervisor_test_main.exsc
-SUP_GEN_C := $(BUILD)/supervisor-test.gen.c
-SUP_BIN   := $(BUILD)/supervisor-test
-SUP_REF   := $(SUP_BIN).ref
-
-.PHONY: supervisor emit-c-supervisor build-from-c-supervisor ref-supervisor check-supervisor
-
-supervisor: $(SUP_BIN)
-
-emit-c-supervisor: $(SUP_GEN_C)
-
-build-from-c-supervisor: $(SUP_GEN_C) $(JSON_HOST)
-	$(CC) $(CFLAGS) $(SUP_GEN_C) $(JSON_HOST) -o $(SUP_BIN)
-
-ref-supervisor: $(SUP_REF)
-
 $(SUP_GEN_C): $(SUP_SRCS) | $(BUILD)
 	$(EXSC) aedifica --hospes x86_64-linux --emitte c $(SUP_SRCS) -o $@
 
@@ -109,5 +141,23 @@ $(SUP_REF): $(BUILD)/supervisor-test.asm
 	INCLUDE=$(FASMG_INCLUDE) $(FASMG) $< $@
 	chmod +x $@
 
+$(ORCH_GEN_C): $(ORCH_SRCS) | $(BUILD)
+	$(EXSC) aedifica --hospes x86_64-linux --emitte c $(ORCH_SRCS) -o $@
+
+$(ORCH_BIN): $(ORCH_GEN_C) $(ORCH_HOST)
+	$(CC) $(CFLAGS) $(ORCH_GEN_C) $(ORCH_HOST) -o $@ $(HOST_LIBS)
+
+check: $(BIN) $(CTL_BIN) $(SUP_BIN)
+	python3 tests/run-json-tests.py --bin "$(BIN)" $(if $(wildcard $(REF)),--ref "$(REF)",)
+	python3 tests/run-control-tests.py --bin "$(CTL_BIN)" $(if $(wildcard $(REF)),--ref "$(CTL_REF)",)
+	python3 tests/run-supervisor-tests.py --bin "$(SUP_BIN)" $(if $(wildcard $(SUP_REF)),--ref "$(SUP_REF)",)
+
 check-supervisor: $(SUP_BIN)
 	python3 tests/run-supervisor-tests.py --bin "$(SUP_BIN)" $(if $(wildcard $(SUP_REF)),--ref "$(SUP_REF)",)
+
+check-differential: $(ORCH_BIN)
+	$(MAKE) -C tests all
+	python3 tests/capture.py --orchestrator "$(CURDIR)/$(ORCH_BIN)" --differential --core-only
+
+clean:
+	rm -rf $(BUILD)
