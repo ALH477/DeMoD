@@ -1,0 +1,18 @@
+INIT input_len=9600 cycles_per_sample=64
+PROGRESS sample=0 time_ns=0.000022135s
+COMMIT sample=240 gain=080000 ramp=000c00 time_ns=0.005021797s
+PROGRESS sample=1000 time_ns=0.020855415s
+PROGRESS sample=2000 time_ns=0.041688695s
+PROGRESS sample=3000 time_ns=0.062521975s
+PROGRESS sample=4000 time_ns=0.083355255s
+PROGRESS sample=5000 time_ns=0.104188535s
+PROGRESS sample=6000 time_ns=0.125021815s
+PROGRESS sample=7000 time_ns=0.145855095s
+PROGRESS sample=8000 time_ns=0.166688375s
+PROGRESS sample=9000 time_ns=0.187521655s
+COMMIT sample=9312 gain=100000 ramp=000c00 time_ns=0.194021313s
+PROGRESS sample=10000 time_ns=0.208354935s
+PROGRESS sample=11000 time_ns=0.229188215s
+PROGRESS sample=12000 time_ns=0.250021495s
+PROGRESS sample=13000 time_ns=0.270854775s
+DONE samples=13056 time_ns=0.272007116s

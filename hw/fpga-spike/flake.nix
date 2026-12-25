@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
 # SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
 {
-  description = "DeMoD RISC-V + FPGA feasibility spike devShell (phases 1-4)";
+  description = "DeMoD RISC-V + FPGA feasibility spike devShell (phases 1-6)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575";
@@ -24,8 +24,13 @@
           pkgs.sox
           pkgs.reuse
           pkgs.gnumake
+          pkgs.renode
+          pkgs.pkgsCross.riscv64.buildPackages.gcc
           py
         ];
+        shellHook = ''
+          export RENODE_ROOT="${pkgs.renode}/lib/renode"
+        '';
       };
     };
 }
