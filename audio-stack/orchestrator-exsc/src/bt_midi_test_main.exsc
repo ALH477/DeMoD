@@ -1,0 +1,281 @@
+// audio-stack/orchestrator-exsc/src/bt_midi_test_main.exsc
+// Host-less stdin/stdout test entry for pure-Exsecutor BT-MIDI bridge.
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+
+firma BT_LINE_MAX: mensura = 1024;
+
+structura BtLine {
+    buf: acies<u8, 1024>
+    len: mensura
+    pos: mensura
+}
+
+functio btl_skip_ws(lb: &mutabilis BtLine) -> u8 {
+    dum (*lb).pos lt (*lb).len terminus 1024 {
+        firma ch: u8 = (*lb).buf[(*lb).pos];
+        si ch eq 32 vel ch eq 9 {
+            (*lb).pos = (*lb).pos + 1;
+        } aliter {
+            rumpe;
+        }
+    }
+    redde 1;
+}
+
+functio btl_parse_u64(lb: &mutabilis BtLine) -> u64 {
+    firma _s = btl_skip_ws(lb);
+    mutabilis v: u64 = 0;
+    dum (*lb).pos lt (*lb).len terminus 64 {
+        firma ch: u8 = (*lb).buf[(*lb).pos];
+        si ch ge 48 et ch le 57 {
+            v = v * 10 + ((ch - 48) sicut u64);
+            (*lb).pos = (*lb).pos + 1;
+        } aliter {
+            rumpe;
+        }
+    }
+    redde v;
+}
+
+functio btl_parse_i64(lb: &mutabilis BtLine) -> i64 {
+    firma _s = btl_skip_ws(lb);
+    mutabilis neg: u8 = 0;
+    si (*lb).pos lt (*lb).len et (*lb).buf[(*lb).pos] eq 45 {
+        neg = 1;
+        (*lb).pos = (*lb).pos + 1;
+    }
+    firma mag: u64 = btl_parse_u64(lb);
+    si neg ne 0 { redde 0 - (mag sicut i64); }
+    redde mag sicut i64;
+}
+
+// Parse simple decimal float ([-]int[.frac])
+functio btl_parse_f64(lb: &mutabilis BtLine) -> f64 {
+    firma _s = btl_skip_ws(lb);
+    mutabilis neg: u8 = 0;
+    si (*lb).pos lt (*lb).len et (*lb).buf[(*lb).pos] eq 45 {
+        neg = 1;
+        (*lb).pos = (*lb).pos + 1;
+    }
+    mutabilis v: f64 = 0.0;
+    dum (*lb).pos lt (*lb).len terminus 32 {
+        firma ch: u8 = (*lb).buf[(*lb).pos];
+        si ch ge 48 et ch le 57 {
+            v = v * 10.0 + ((ch - 48) sicut f64);
+            (*lb).pos = (*lb).pos + 1;
+        } aliter {
+            rumpe;
+        }
+    }
+    si (*lb).pos lt (*lb).len et (*lb).buf[(*lb).pos] eq 46 {
+        (*lb).pos = (*lb).pos + 1;
+        mutabilis scale: f64 = 0.1;
+        dum (*lb).pos lt (*lb).len terminus 32 {
+            firma ch: u8 = (*lb).buf[(*lb).pos];
+            si ch ge 48 et ch le 57 {
+                v = v + ((ch - 48) sicut f64) * scale;
+                scale = scale * 0.1;
+                (*lb).pos = (*lb).pos + 1;
+            } aliter {
+                rumpe;
+            }
+        }
+    }
+    si neg ne 0 { redde 0.0 - v; }
+    redde v;
+}
+
+functio btl_write_u64(s: Scriptor, v: u64) -> mensura {
+    si v eq 0 { redde s.scribe_octeto(48); }
+    mutabilis digits: acies<u8, 24> = [0; 24];
+    mutabilis n: mensura = 0;
+    mutabilis rem: u64 = v;
+    dum rem gt 0 terminus 24 {
+        firma q: u64 = rem / 10;
+        firma d: u64 = rem - q * 10;
+        digits[n] = (48 + d) sicut u8;
+        n = n + 1;
+        rem = q;
+    }
+    mutabilis w: mensura = 0;
+    mutabilis i: mensura = n;
+    dum i gt 0 terminus 24 {
+        i = i - 1;
+        w = w + s.scribe_octeto(digits[i]);
+    }
+    redde w;
+}
+
+functio btl_hex_char(v: u8) -> u8 {
+    si v lt 10 { redde 48 + v; }
+    redde 87 + v; // 'a' - 10 = 87
+}
+
+functio btl_write_hex2(s: Scriptor, b: u8) -> mensura {
+    firma hi: u8 = b / 16;
+    firma lo: u8 = b - hi * 16;
+    firma w1: mensura = s.scribe_octeto(btl_hex_char(hi));
+    firma w2: mensura = s.scribe_octeto(btl_hex_char(lo));
+    redde w1 + w2;
+}
+
+functio btl_handle_line(
+    lb: &mutabilis BtLine,
+    st: &mutabilis BtMidiState,
+    cur: &mutabilis BtMidiState,
+    out: &mutabilis BtMidiOut,
+    s: Scriptor
+) -> u8 {
+    si (*lb).len eq 0 { redde 1; }
+    firma cmd: u8 = (*lb).buf[0];
+
+    // I = INIT
+    si cmd eq 73 {
+        firma _a = bt_init(st);
+        firma _b = bt_init(cur);
+        firma _o = s.scribe_octeto(79);
+        firma _k = s.scribe_octeto(75);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // W = WHEEL <hz> <midi>
+    si cmd eq 87 {
+        (*lb).pos = 1;
+        firma hz: f32 = btl_parse_f64(lb) sicut f32;
+        firma midi: i64 = btl_parse_i64(lb);
+        firma ref_hz: f64 = bt_ref_pitch_hz(midi);
+        firma w: u32 = bt_pitch_wheel_value(hz, ref_hz);
+        firma _0 = s.scribe_octeto(87);
+        firma _1 = s.scribe_octeto(32);
+        firma _2 = btl_write_u64(s, w sicut u64);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // C = CC <val>
+    si cmd eq 67 {
+        (*lb).pos = 1;
+        firma v: f32 = btl_parse_f64(lb) sicut f32;
+        firma cc: u8 = bt_float_to_cc(v);
+        firma _0 = s.scribe_octeto(67);
+        firma _1 = s.scribe_octeto(32);
+        firma _2 = btl_write_u64(s, cc sicut u64);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // P = PARAM <slot> <val> (sets cur.fx_params[slot] before STEP)
+    si cmd eq 80 {
+        (*lb).pos = 1;
+        firma slot: mensura = btl_parse_u64(lb) sicut mensura;
+        firma val: f32 = btl_parse_f64(lb) sicut f32;
+        si slot lt 16 {
+            (*cur).fx_params[slot] = val;
+        }
+        firma _o = s.scribe_octeto(79);
+        firma _k = s.scribe_octeto(75);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // S = STEP <pitch_hz> <midi> <bpm> <bypass_mask>
+    si cmd eq 83 {
+        (*lb).pos = 1;
+        (*cur).pitch_hz = btl_parse_f64(lb) sicut f32;
+        (*cur).midi_note = btl_parse_i64(lb);
+        (*cur).bpm = btl_parse_f64(lb) sicut f32;
+        (*cur).fx_bypass_mask = btl_parse_u64(lb) sicut u32;
+        firma n: mensura = bt_step_diff(st, cur, out);
+        firma _0 = s.scribe_octeto(77); // M
+        firma _1 = s.scribe_octeto(32);
+        firma _2 = btl_write_u64(s, n sicut u64);
+        mutabilis i: mensura = 0;
+        dum i lt n terminus 40 {
+            firma _sp = s.scribe_octeto(32);
+            firma _h0 = btl_write_hex2(s, (*out).b0[i]);
+            firma _h1 = btl_write_hex2(s, (*out).b1[i]);
+            si (*out).len[i] eq 3 {
+                firma _h2 = btl_write_hex2(s, (*out).b2[i]);
+            }
+            i = i + 1;
+        }
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    redde 1;
+}
+
+publica functio initium(m: Mundus) -> u8 {
+    firma amb = m.ambitus();
+    sub ambitus = amb;
+    firma l = Lector.ab_introitu(amb);
+    firma out_s = Scriptor.ad_exitum(amb);
+
+    mutabilis st: BtMidiState = BtMidiState {
+        pitch_hz: 0.0,
+        pitch_conf: 0.0,
+        midi_note: -1,
+        bpm: 120.0,
+        beat_count: 0,
+        fx_bypass_mask: 0,
+        fx_params: [0.0; 16]
+    };
+
+    mutabilis cur: BtMidiState = BtMidiState {
+        pitch_hz: 0.0,
+        pitch_conf: 0.0,
+        midi_note: -1,
+        bpm: 120.0,
+        beat_count: 0,
+        fx_bypass_mask: 0,
+        fx_params: [0.0; 16]
+    };
+
+    mutabilis out: BtMidiOut = BtMidiOut {
+        count: 0,
+        len: [0; 40],
+        b0: [0; 40],
+        b1: [0; 40],
+        b2: [0; 40]
+    };
+
+    mutabilis lb: BtLine = BtLine {
+        buf: [0; 1024],
+        len: 0,
+        pos: 0
+    };
+
+    mutabilis loop_on: u8 = 1;
+    dum loop_on eq 1 terminus 200000 {
+        mutabilis len: mensura = 0;
+        mutabilis eof: u8 = 0;
+        dum loop_on eq 1 terminus 1024 {
+            firma ch_raw: u16 = l.lege_octeto();
+            si ch_raw ge 256 {
+                eof = 1;
+                rumpe;
+            }
+            si ch_raw eq 10 {
+                rumpe;
+            }
+            si ch_raw ne 13 et len lt BT_LINE_MAX {
+                lb.buf[len] = ch_raw sicut u8;
+                len = len + 1;
+            }
+        }
+        si len gt 0 {
+            lb.len = len;
+            lb.pos = 0;
+            firma _h = btl_handle_line(lb, st, cur, out, out_s);
+        }
+        si eof ne 0 {
+            rumpe;
+        }
+    }
+
+    redde 0;
+}

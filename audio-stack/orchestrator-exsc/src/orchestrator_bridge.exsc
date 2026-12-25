@@ -481,3 +481,143 @@ functio orch_nt_out_vel(out: &mutabilis NoteTrackerOut, idx: mensura) -> i64 {
     si idx ge 2 { redde 0; }
     redde (*out).ev_vel[idx];
 }
+
+// ============================================================================
+// Marketplace bridge
+// ============================================================================
+
+functio orch_mkt_init(
+    st: &mutabilis MktState,
+    poll_ms: u64,
+    offline_ms: u64,
+    ttl_sec: u64,
+    pairing_enabled: u8
+) -> u8 {
+    redde mkt_init(st, poll_ms, offline_ms, ttl_sec, pairing_enabled);
+}
+
+functio orch_mkt_url_clear(st: &mutabilis MktState) -> u8 {
+    redde mkt_url_clear(st);
+}
+
+functio orch_mkt_url_push(st: &mutabilis MktState, b: u8) -> u8 {
+    redde mkt_url_push(st, b);
+}
+
+functio orch_mkt_url_finalize(st: &mutabilis MktState) -> u8 {
+    redde mkt_url_finalize(st);
+}
+
+functio orch_mkt_host_len(st: &mutabilis MktState) -> mensura {
+    redde (*st).host_len;
+}
+
+functio orch_mkt_host_byte(st: &mutabilis MktState, idx: mensura) -> u8 {
+    si idx ge 128 { redde 0; }
+    redde (*st).host[idx];
+}
+
+functio orch_mkt_port_len(st: &mutabilis MktState) -> mensura {
+    redde (*st).port_len;
+}
+
+functio orch_mkt_port_byte(st: &mutabilis MktState, idx: mensura) -> u8 {
+    si idx ge 16 { redde 0; }
+    redde (*st).port[idx];
+}
+
+functio orch_mkt_req_len(st: &mutabilis MktState) -> mensura {
+    redde (*st).req_len;
+}
+
+functio orch_mkt_req_byte(st: &mutabilis MktState, idx: mensura) -> u8 {
+    si idx ge 512 { redde 0; }
+    redde (*st).req_buf[idx];
+}
+
+functio orch_mkt_phase(st: &mutabilis MktState) -> u8 {
+    redde (*st).phase;
+}
+
+functio orch_mkt_payload_type(st: &mutabilis MktState) -> u32 {
+    redde (*st).payload_type;
+}
+
+functio orch_mkt_next_poll_us(st: &mutabilis MktState) -> u64 {
+    redde (*st).next_poll_us;
+}
+
+functio orch_mkt_req_deadline_us(st: &mutabilis MktState) -> u64 {
+    redde (*st).req_deadline_us;
+}
+
+functio orch_mkt_cycle_init(st: &mutabilis MktState, a: &mutabilis JsonArena) -> u8 {
+    redde mkt_cycle_init(st, a);
+}
+
+functio orch_mkt_add_library_effect(st: &mutabilis MktState, a: &mutabilis JsonArena) -> u8 {
+    redde mkt_add_library_effect(st, a);
+}
+
+functio orch_mkt_set_local_manifest(st: &mutabilis MktState, a: &mutabilis JsonArena, exists: u8) -> u8 {
+    redde mkt_set_local_manifest(st, a, exists);
+}
+
+functio orch_mkt_set_catalog(st: &mutabilis MktState, a: &mutabilis JsonArena, exists: u8) -> u8 {
+    redde mkt_set_catalog(st, a, exists);
+}
+
+functio orch_mkt_cycle_start_http(st: &mutabilis MktState, a: &mutabilis JsonArena, now_us: u64) -> u8 {
+    redde mkt_cycle_start_http(st, a, now_us);
+}
+
+functio orch_mkt_on_http_response(st: &mutabilis MktState, a: &mutabilis JsonArena, ok: u8, now_us: u64) -> u8 {
+    redde mkt_on_http_response(st, a, ok, now_us);
+}
+
+// ============================================================================
+// BT-MIDI bridge
+// ============================================================================
+
+functio orch_bt_init(st: &mutabilis BtMidiState) -> u8 {
+    redde bt_init(st);
+}
+
+functio orch_bt_step_from_ctl(
+    st: &mutabilis BtMidiState,
+    ctl: &mutabilis ControlState,
+    out: &mutabilis BtMidiOut
+) -> mensura {
+    mutabilis cur: BtMidiState = BtMidiState {
+        pitch_hz: (*ctl).pitch_hz,
+        pitch_conf: (*ctl).pitch_confidence,
+        midi_note: (*ctl).midi_note,
+        bpm: (*ctl).tempo_bpm,
+        beat_count: (*ctl).tempo_beat_count sicut u64,
+        fx_bypass_mask: (*ctl).fx_bypass_mask,
+        fx_params: [0.0; 16]
+    };
+    mutabilis i: mensura = 0;
+    dum i lt 16 terminus 16 {
+        cur.fx_params[i] = (*ctl).fx_params[i];
+        i = i + 1;
+    }
+    redde bt_step_diff(st, cur, out);
+}
+
+functio orch_bt_out_count(out: &mutabilis BtMidiOut) -> mensura {
+    redde (*out).count;
+}
+
+functio orch_bt_out_len(out: &mutabilis BtMidiOut, idx: mensura) -> u8 {
+    si idx ge BT_MAX_MSGS { redde 0; }
+    redde (*out).len[idx];
+}
+
+functio orch_bt_out_byte(out: &mutabilis BtMidiOut, idx: mensura, bidx: mensura) -> u8 {
+    si idx ge BT_MAX_MSGS { redde 0; }
+    si bidx eq 0 { redde (*out).b0[idx]; }
+    si bidx eq 1 { redde (*out).b1[idx]; }
+    si bidx eq 2 { redde (*out).b2[idx]; }
+    redde 0;
+}
