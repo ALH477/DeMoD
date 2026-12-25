@@ -292,6 +292,22 @@ def build_cases():
     s.add("e2e:detect2", "e2e", "D", exp440_2)
     s.add("e2e:track2", "e2e", "T 30000 64", "OK count=1 dropped=0 ev=[ON(0:69:100)]")
 
+    # ------------------------------------------------------------------
+    # 6. Bounded hop step & adaptive YIN pacing policy
+    # ------------------------------------------------------------------
+    s.add("bounded:policy-fast", "policy", "P 1200", "OK max_floats=1024 max_hops=1 budget_us=2000 delay_us=5000")
+    s.add("bounded:policy-slow", "policy", "P 18000", "OK max_floats=1024 max_hops=1 budget_us=2000 delay_us=18000")
+    s.add("bounded:policy-cap", "policy", "P 250000", "OK max_floats=1024 max_hops=1 budget_us=2000 delay_us=100000")
+    s.add("bounded:reset", "policy", "R", "OK")
+    # Less than 1 hop -> no step, no skips
+    s.add("bounded:subhop", "policy", "B", "OK stepped=0 skipped=0 since=0 det=0 midi=-1")
+    # Feed a full 2048-sample 440 Hz window (32 hops) without stepping, then 1 bounded step:
+    # skips 31 intermediate hops, resets since_hop=0, detects A4 (MIDI 69).
+    feed_sine_window(s, "bounded:440", 440.0)
+    s.add("bounded:step-skip", "policy", "B", "OK stepped=1 skipped=31 since=0 det=1 midi=69")
+    # Immediate second bounded step has since_hop=0 -> no-op
+    s.add("bounded:step-noop", "policy", "B", "OK stepped=0 skipped=31 since=0 det=1 midi=69")
+
     return s
 
 

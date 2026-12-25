@@ -627,15 +627,30 @@ syscalls, zero heap allocation, <= 6 parameters per function):
 |---|---|
 | `src/ulation.exsc` | Pure-Exsecutor YIN (2048-sample circular window, 64-sample hop, 48 kHz, threshold 0.15, 75–1400 Hz, parabolic interpolation), NaN-framed `evt_ring` decoder (`PONG=90`, `XRUN=1`, `FX_LOADED=101`, `FX_ERROR=102`, unknown), pure `f64` `log2` / semitone table / round-half-to-even, and hysteretic `NoteTracker` (`on=0.70`, `off=0.30`, `stable=2`, `<= 5 cents`, `vel=100`, atomic cmd-ring space check) |
 | `src/ulation_test_main.exsc` | Host-less stdin/stdout test driver (uses only `ambitus`: `read`/`write`/`exit_group`) |
-| `tests/run-ulation-tests.py` | 362-case unit suite (math, evt-ring framing, YIN across guitar range + out-of-range, NoteTracker hysteresis, end-to-end audio -> YIN -> NoteTracker) with C11 / `fasmg` / `riscv64` parity |
+| `tests/run-ulation-tests.py` | 401-case unit suite (math, evt-ring framing, YIN across guitar range + out-of-range, NoteTracker hysteresis, end-to-end audio -> YIN -> NoteTracker, bounded hop-skip & adaptive pacing policy) with C11 / `fasmg` / `riscv64` parity |
+| `tests/run-control-latency-test.py` | Control-socket round-trip latency regression harness under continuous 48 kHz `evt_ring` load (`make check-latency`) |
 | `tests/sessions/16-synth-note-tracker.session` | Golden session captured from Haskell `demod-orchestrator --synth` verifying `NoteOn 69` (`cmd 20 0 69 100`) and snapshot pitch |
 
-- **C11 host boundary:** `hospes_orchestrator.c` only pops raw `f32` batches
-  from `/demod-audio-evt` (on a 5 ms poll timer and before each 10 ms router
-  publish), hands them to `exs_orch_ul_feed_float` / `exs_orch_ul_step_and_route`,
-  pushes any emitted `NoteOn`/`NoteOff` command records to `/demod-audio-cmd`,
-  and formats the 5 s status reporter's `pitch:` and `evt ring:` lines from
+- **C11 host boundary & bounded poll work:** `hospes_orchestrator.c` services
+  ready control-socket accepts and client fds first each `poll()` iteration,
+  then pops raw `f32` batches from `/demod-audio-evt` bounded by Exsecutor
+  policy (`UL_DRAIN_MAX_FLOATS = 1024`, `UL_DRAIN_BUDGET_US = 2000`,
+  `UL_DRAIN_MAX_HOPS = 1`, adaptive YIN cooldown `ul_next_yin_delay_us`, and
+  one-iteration YIN deferral when control clients were just serviced). It avoids
+  draining twice when the 5 ms Ulation and 10 ms router ticks coincide, pushes
+  any emitted `NoteOn`/`NoteOff` command records to `/demod-audio-cmd`, and
+  formats the 5 s status reporter's `pitch:` and `evt ring:` lines from
   Exsecutor getters.
+- **Documented divergence under sustained >1-hop/tick load:** Haskell's
+  `DeMoD.Ulation.Engine` runs in a separate green thread, reads up to 256
+  samples per batch, runs one YIN detection, and subtracts a single `hopSize`
+  (64) from `usSinceHop` without dropping backlog. In the single-`poll()`
+  Exsecutor host, `ul_step_hop_bounded` runs at most one YIN detection per
+  iteration on the newest 2048-sample window and skips any stale intermediate
+  hops accumulated during the drain (recorded in `UlationState.skipped_hops`)
+  so YIN cannot fall unboundedly behind or starve control clients on slow cores
+  (e.g. JH7110 / QEMU TCG). Under <= 1 hop per drain (including all 16 recorded
+  Haskell sessions), observable output is byte-identical.
 - **Numerics:** YIN operates in `f64` over `f32`-quantized samples promoted via
   `sicut f64`, with identical difference-function and left-fold CMNDF order as
   Haskell; `ul_log2_f64` (10-term Horner `atanh` after exact power-of-2

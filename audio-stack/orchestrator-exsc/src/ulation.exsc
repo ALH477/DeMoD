@@ -24,6 +24,14 @@ firma UL_WIN_SIZE: mensura = 2048;
 firma UL_HALF_W: mensura = 1024;
 firma UL_HOP_SIZE: mensura = 64;
 
+// Per-poll-iteration work budgets (prevent control-socket starvation on slow cores).
+firma UL_DRAIN_MAX_FLOATS: mensura = 1024;
+firma UL_DRAIN_MAX_HOPS: mensura = 1;
+firma UL_DRAIN_BUDGET_US: u64 = 2000;
+firma UL_YIN_MIN_INTERVAL_US: u64 = 5000;
+firma UL_YIN_MAX_INTERVAL_US: u64 = 100000;
+firma UL_YIN_DEFER_MAX_US: u64 = 20000;
+
 firma UL_FS_AUDIO: u8 = 0;
 firma UL_FS_EVT_CODE: u8 = 1;
 firma UL_FS_EVT_SKIP1: u8 = 2;
@@ -252,10 +260,7 @@ structura UlationState {
     write_pos: mensura
     since_hop: mensura
 
-    // Event-ring framing state machine
-    frame_state: u8
-
-    // Scratch buffers for YIN (avoiding stack pressure)
+    // Scratch buffers for YIN (avoiding stack pressure; kept 8-byte aligned)
     win_buf: acies<f64, 2048>
     df_buf: acies<f64, 1024>
     cmndf_buf: acies<f64, 1024>
@@ -268,11 +273,15 @@ structura UlationState {
 
     // Stats & event-ring counters
     detections: u64
+    skipped_hops: u64
     evt_pongs: u64
     evt_xruns: u64
     evt_fx_loaded: u64
     evt_fx_errors: u64
     evt_unknown: u64
+
+    // Event-ring framing state machine (kept last so f64/u64 arrays stay aligned)
+    frame_state: u8
 }
 
 functio ul_init(st: &mutabilis UlationState) -> u8 {
@@ -301,6 +310,7 @@ functio ul_init(st: &mutabilis UlationState) -> u8 {
     (*st).last_period = 0.0;
 
     (*st).detections = 0;
+    (*st).skipped_hops = 0;
     (*st).evt_pongs = 0;
     (*st).evt_xruns = 0;
     (*st).evt_fx_loaded = 0;
@@ -502,6 +512,14 @@ functio ul_feed_float(st: &mutabilis UlationState, sample: f32) -> u8 {
     redde 0;
 }
 
+// Return 1 if at least one hop of new audio has accumulated, else 0.
+functio ul_hop_ready(st: &mutabilis UlationState) -> u8 {
+    si (*st).since_hop ge (*st).hop_size {
+        redde 1;
+    }
+    redde 0;
+}
+
 // Consume one hop (since_hop -= hop_size) and run YIN detection.
 functio ul_step_hop(st: &mutabilis UlationState) -> u8 {
     si (*st).since_hop lt (*st).hop_size {
@@ -510,6 +528,35 @@ functio ul_step_hop(st: &mutabilis UlationState) -> u8 {
     (*st).since_hop = (*st).since_hop - (*st).hop_size;
     firma _d = ul_run_detection(st);
     redde 1;
+}
+
+// Bounded hop step: run at most one YIN detection on the newest 2048-sample
+// window and skip any stale intermediate hops accumulated while draining so
+// YIN cannot fall unboundedly behind on slow cores.
+functio ul_step_hop_bounded(st: &mutabilis UlationState) -> u8 {
+    si (*st).since_hop lt (*st).hop_size {
+        redde 0;
+    }
+    firma sh: mensura = (*st).since_hop;
+    si sh gt (*st).hop_size {
+        firma extra_hops: mensura = (sh - (*st).hop_size) / (*st).hop_size;
+        (*st).skipped_hops = (*st).skipped_hops + (extra_hops sicut u64);
+    }
+    (*st).since_hop = 0;
+    firma _d = ul_run_detection(st);
+    redde 1;
+}
+
+// Adaptive cooldown after a YIN detection so a slow core spends at most ~50%
+// of its poll loop in YIN and remains responsive to control clients.
+functio ul_next_yin_delay_us(yin_elapsed_us: u64) -> u64 {
+    si yin_elapsed_us le UL_YIN_MIN_INTERVAL_US {
+        redde UL_YIN_MIN_INTERVAL_US;
+    }
+    si yin_elapsed_us ge UL_YIN_MAX_INTERVAL_US {
+        redde UL_YIN_MAX_INTERVAL_US;
+    }
+    redde yin_elapsed_us;
 }
 
 // Format MIDI note name (e.g. "A4", "C#3", "---") into out_buf (up to 4 bytes).

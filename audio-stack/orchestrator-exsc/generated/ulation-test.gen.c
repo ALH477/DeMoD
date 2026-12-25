@@ -494,22 +494,50 @@ _Alignas(1) static const unsigned char exsi_g24[6] = {
 _Alignas(1) static const unsigned char exsi_g25[5] = {
 0x20,0x64,0x65,0x74,0x3D
 };
-_Alignas(1) static const unsigned char exsi_g26[8] = {
+_Alignas(1) static const unsigned char exsi_g26[11] = {
+0x4F,0x4B,0x20,0x73,0x74,0x65,0x70,0x70,0x65,0x64,0x3D
+};
+_Alignas(1) static const unsigned char exsi_g27[9] = {
+0x20,0x73,0x6B,0x69,0x70,0x70,0x65,0x64,0x3D
+};
+_Alignas(1) static const unsigned char exsi_g28[7] = {
+0x20,0x73,0x69,0x6E,0x63,0x65,0x3D
+};
+_Alignas(1) static const unsigned char exsi_g29[5] = {
+0x20,0x64,0x65,0x74,0x3D
+};
+_Alignas(1) static const unsigned char exsi_g30[6] = {
+0x20,0x6D,0x69,0x64,0x69,0x3D
+};
+_Alignas(1) static const unsigned char exsi_g31[14] = {
+0x4F,0x4B,0x20,0x6D,0x61,0x78,0x5F,0x66,0x6C,0x6F,0x61,0x74,
+0x73,0x3D
+};
+_Alignas(1) static const unsigned char exsi_g32[10] = {
+0x20,0x6D,0x61,0x78,0x5F,0x68,0x6F,0x70,0x73,0x3D
+};
+_Alignas(1) static const unsigned char exsi_g33[11] = {
+0x20,0x62,0x75,0x64,0x67,0x65,0x74,0x5F,0x75,0x73,0x3D
+};
+_Alignas(1) static const unsigned char exsi_g34[10] = {
+0x20,0x64,0x65,0x6C,0x61,0x79,0x5F,0x75,0x73,0x3D
+};
+_Alignas(1) static const unsigned char exsi_g35[8] = {
 0x4F,0x4B,0x20,0x70,0x6F,0x6E,0x67,0x3D
 };
-_Alignas(1) static const unsigned char exsi_g27[6] = {
+_Alignas(1) static const unsigned char exsi_g36[6] = {
 0x20,0x78,0x72,0x75,0x6E,0x3D
 };
-_Alignas(1) static const unsigned char exsi_g28[11] = {
+_Alignas(1) static const unsigned char exsi_g37[11] = {
 0x20,0x66,0x78,0x5F,0x6C,0x6F,0x61,0x64,0x65,0x64,0x3D
 };
-_Alignas(1) static const unsigned char exsi_g29[10] = {
+_Alignas(1) static const unsigned char exsi_g38[10] = {
 0x20,0x66,0x78,0x5F,0x65,0x72,0x72,0x6F,0x72,0x3D
 };
-_Alignas(1) static const unsigned char exsi_g30[9] = {
+_Alignas(1) static const unsigned char exsi_g39[9] = {
 0x20,0x75,0x6E,0x6B,0x6E,0x6F,0x77,0x6E,0x3D
 };
-_Alignas(1) static const unsigned char exsi_g31[11] = {
+_Alignas(1) static const unsigned char exsi_g40[11] = {
 0x45,0x52,0x52,0x20,0x75,0x6E,0x6B,0x6E,0x6F,0x77,0x6E
 };
 
@@ -534,7 +562,10 @@ uint64_t exs_ul_init(unsigned char *p0);
 uint64_t exs_ul_detect_window(unsigned char *p0);
 uint64_t exs_ul_run_detection(unsigned char *p0);
 uint64_t exs_ul_feed_float(unsigned char *p0, float p1);
+uint64_t exs_ul_hop_ready(unsigned char *p0);
 uint64_t exs_ul_step_hop(unsigned char *p0);
+uint64_t exs_ul_step_hop_bounded(unsigned char *p0);
+uint64_t exs_ul_next_yin_delay_us(uint64_t p0);
 uint64_t exs_ul_midi_note_name(uint64_t p0, unsigned char *p1);
 uint64_t exs_nt_init(unsigned char *p0, uint64_t p1);
 uint64_t exs_nt_reset_out(unsigned char *p0);
@@ -2134,6 +2165,7 @@ uint64_t exs_ul_init(unsigned char *p0)
     uint64_t v78;
     uint64_t v80;
     uint64_t v82;
+    uint64_t v84;
     uint64_t t15;
     uint64_t t37;
     v1 = p0;
@@ -2167,7 +2199,7 @@ b3:
     v22 = (unsigned char *)((uintptr_t)v19 + (uintptr_t)v15 * 8);
     exsi_st_n(v22 + 0, 8, exsi_bits_from_f64(v18));
     v24 = exsi_f64_from_bits(UINT64_C(0));
-    v25 = (unsigned char *)((uintptr_t)v1 + 16441);
+    v25 = (unsigned char *)((uintptr_t)v1 + 16440);
     v26 = UINT64_C(2048);
     if (v15 >= v26) { exsrt_abortus(1); return 0; }
     v28 = (unsigned char *)((uintptr_t)v25 + (uintptr_t)v15 * 8);
@@ -2194,13 +2226,13 @@ b6:
     }
 b7:
     v40 = exsi_f64_from_bits(UINT64_C(0));
-    v41 = (unsigned char *)((uintptr_t)v1 + 32825);
+    v41 = (unsigned char *)((uintptr_t)v1 + 32824);
     v42 = UINT64_C(1024);
     if (v37 >= v42) { exsrt_abortus(1); return 0; }
     v44 = (unsigned char *)((uintptr_t)v41 + (uintptr_t)v37 * 8);
     exsi_st_n(v44 + 0, 8, exsi_bits_from_f64(v40));
     v46 = exsi_f64_from_bits(UINT64_C(0));
-    v47 = (unsigned char *)((uintptr_t)v1 + 41017);
+    v47 = (unsigned char *)((uintptr_t)v1 + 41016);
     v48 = UINT64_C(1024);
     if (v37 >= v48) { exsrt_abortus(1); return 0; }
     v50 = (unsigned char *)((uintptr_t)v47 + (uintptr_t)v37 * 8);
@@ -2212,29 +2244,31 @@ b8:
     v58 = UINT64_C(0);
     exsi_st_n(v1 + 16432, 8, v58);
     v60 = UINT64_C(0);
-    exsi_st_n(v1 + 16440, 1, v60);
+    exsi_st_n(v1 + 49296, 1, v60);
     v62 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49209, 8, exsi_bits_from_f64(v62));
+    exsi_st_n(v1 + 49208, 8, exsi_bits_from_f64(v62));
     v64 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49217, 8, exsi_bits_from_f64(v64));
+    exsi_st_n(v1 + 49216, 8, exsi_bits_from_f64(v64));
     v66 = UINT64_C(18446744073709551615);
-    exsi_st_n(v1 + 49225, 8, v66);
+    exsi_st_n(v1 + 49224, 8, v66);
     v68 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49233, 8, exsi_bits_from_f64(v68));
+    exsi_st_n(v1 + 49232, 8, exsi_bits_from_f64(v68));
     v70 = UINT64_C(0);
-    exsi_st_n(v1 + 49241, 8, v70);
+    exsi_st_n(v1 + 49240, 8, v70);
     v72 = UINT64_C(0);
-    exsi_st_n(v1 + 49249, 8, v72);
+    exsi_st_n(v1 + 49248, 8, v72);
     v74 = UINT64_C(0);
-    exsi_st_n(v1 + 49257, 8, v74);
+    exsi_st_n(v1 + 49256, 8, v74);
     v76 = UINT64_C(0);
-    exsi_st_n(v1 + 49265, 8, v76);
+    exsi_st_n(v1 + 49264, 8, v76);
     v78 = UINT64_C(0);
-    exsi_st_n(v1 + 49273, 8, v78);
+    exsi_st_n(v1 + 49272, 8, v78);
     v80 = UINT64_C(0);
-    exsi_st_n(v1 + 49281, 8, v80);
-    v82 = UINT64_C(1);
-    return v82;
+    exsi_st_n(v1 + 49280, 8, v80);
+    v82 = UINT64_C(0);
+    exsi_st_n(v1 + 49288, 8, v82);
+    v84 = UINT64_C(1);
+    return v84;
 b9:
     v53 = UINT64_C(1);
     v54 = v37 + v53;
@@ -2569,13 +2603,13 @@ b9:
     }
 b10:
     v42 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49209, 8, exsi_bits_from_f64(v42));
+    exsi_st_n(v1 + 49208, 8, exsi_bits_from_f64(v42));
     v44 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49217, 8, exsi_bits_from_f64(v44));
+    exsi_st_n(v1 + 49216, 8, exsi_bits_from_f64(v44));
     v46 = UINT64_C(18446744073709551615);
-    exsi_st_n(v1 + 49225, 8, v46);
+    exsi_st_n(v1 + 49224, 8, v46);
     v48 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49233, 8, exsi_bits_from_f64(v48));
+    exsi_st_n(v1 + 49232, 8, exsi_bits_from_f64(v48));
     v50 = UINT64_C(0);
     return v50;
 b11:
@@ -2601,14 +2635,14 @@ b12:
     goto b13;
 b13:
     v63 = exsi_f64_from_bits(UINT64_C(0));
-    v64 = (unsigned char *)((uintptr_t)v1 + 32825);
+    v64 = (unsigned char *)((uintptr_t)v1 + 32824);
     v65 = UINT64_C(0);
     v66 = UINT64_C(1024);
     if (v65 >= v66) { exsrt_abortus(1); return 0; }
     v68 = (unsigned char *)((uintptr_t)v64 + (uintptr_t)v65 * 8);
     exsi_st_n(v68 + 0, 8, exsi_bits_from_f64(v63));
     v70 = exsi_f64_from_bits(UINT64_C(4607182418800017408));
-    v71 = (unsigned char *)((uintptr_t)v1 + 41017);
+    v71 = (unsigned char *)((uintptr_t)v1 + 41016);
     v72 = UINT64_C(0);
     v73 = UINT64_C(1024);
     if (v72 >= v73) { exsrt_abortus(1); return 0; }
@@ -2669,12 +2703,12 @@ b19:
         goto b21;
     }
 b20:
-    v98 = (unsigned char *)((uintptr_t)v1 + 16441);
+    v98 = (unsigned char *)((uintptr_t)v1 + 16440);
     v99 = UINT64_C(2048);
     if (v95 >= v99) { exsrt_abortus(1); return 0; }
     v101 = (unsigned char *)((uintptr_t)v98 + (uintptr_t)v95 * 8);
     v102 = exsi_f64_from_bits(exsi_ld_n(v101 + 0, 8));
-    v103 = (unsigned char *)((uintptr_t)v1 + 16441);
+    v103 = (unsigned char *)((uintptr_t)v1 + 16440);
     v104 = exsi_add_u(v95, v82, 64);
     v105 = UINT64_C(2048);
     if (v104 >= v105) { exsrt_abortus(1); return 0; }
@@ -2685,7 +2719,7 @@ b20:
     v112 = v110 + v111;
     goto b22;
 b21:
-    v117 = (unsigned char *)((uintptr_t)v1 + 32825);
+    v117 = (unsigned char *)((uintptr_t)v1 + 32824);
     v118 = UINT64_C(1024);
     if (v82 >= v118) { exsrt_abortus(1); return 0; }
     v120 = (unsigned char *)((uintptr_t)v117 + (uintptr_t)v82 * 8);
@@ -2708,7 +2742,7 @@ b22:
     goto b19;
 b23:
     v127 = exsi_f64_from_bits(UINT64_C(4607182418800017408));
-    v128 = (unsigned char *)((uintptr_t)v1 + 41017);
+    v128 = (unsigned char *)((uintptr_t)v1 + 41016);
     v129 = UINT64_C(1024);
     if (v82 >= v129) { exsrt_abortus(1); return 0; }
     v131 = (unsigned char *)((uintptr_t)v128 + (uintptr_t)v82 * 8);
@@ -2718,7 +2752,7 @@ b24:
     v134 = (double)v82;
     v135 = v110 * v134;
     v136 = v135 / v123;
-    v137 = (unsigned char *)((uintptr_t)v1 + 41017);
+    v137 = (unsigned char *)((uintptr_t)v1 + 41016);
     v138 = UINT64_C(1024);
     if (v82 >= v138) { exsrt_abortus(1); return 0; }
     v140 = (unsigned char *)((uintptr_t)v137 + (uintptr_t)v82 * 8);
@@ -2748,7 +2782,7 @@ b26:
 b27:
     v158 = UINT64_C(1);
     v159 = v154 + v158;
-    v160 = (unsigned char *)((uintptr_t)v1 + 41017);
+    v160 = (unsigned char *)((uintptr_t)v1 + 41016);
     v161 = UINT64_C(1024);
     if (v151 >= v161) { exsrt_abortus(1); return 0; }
     v163 = (unsigned char *)((uintptr_t)v160 + (uintptr_t)v151 * 8);
@@ -2805,14 +2839,14 @@ b33:
 b34:
     v180 = UINT64_C(1);
     v181 = v176 + v180;
-    v182 = (unsigned char *)((uintptr_t)v1 + 41017);
+    v182 = (unsigned char *)((uintptr_t)v1 + 41016);
     v183 = UINT64_C(1);
     v184 = exsi_add_u(v171, v183, 64);
     v185 = UINT64_C(1024);
     if (v184 >= v185) { exsrt_abortus(1); return 0; }
     v187 = (unsigned char *)((uintptr_t)v182 + (uintptr_t)v184 * 8);
     v188 = exsi_f64_from_bits(exsi_ld_n(v187 + 0, 8));
-    v189 = (unsigned char *)((uintptr_t)v1 + 41017);
+    v189 = (unsigned char *)((uintptr_t)v1 + 41016);
     v190 = UINT64_C(1024);
     if (v171 >= v190) { exsrt_abortus(1); return 0; }
     v192 = (unsigned char *)((uintptr_t)v189 + (uintptr_t)v171 * 8);
@@ -2852,13 +2886,13 @@ b40:
     goto b33;
 b41:
     v209 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49209, 8, exsi_bits_from_f64(v209));
+    exsi_st_n(v1 + 49208, 8, exsi_bits_from_f64(v209));
     v211 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49217, 8, exsi_bits_from_f64(v211));
+    exsi_st_n(v1 + 49216, 8, exsi_bits_from_f64(v211));
     v213 = UINT64_C(18446744073709551615);
-    exsi_st_n(v1 + 49225, 8, v213);
+    exsi_st_n(v1 + 49224, 8, v213);
     v215 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49233, 8, exsi_bits_from_f64(v215));
+    exsi_st_n(v1 + 49232, 8, exsi_bits_from_f64(v215));
     v217 = UINT64_C(0);
     return v217;
 b42:
@@ -2889,19 +2923,19 @@ b44:
         goto b46;
     }
 b45:
-    v231 = (unsigned char *)((uintptr_t)v1 + 41017);
+    v231 = (unsigned char *)((uintptr_t)v1 + 41016);
     v232 = UINT64_C(1);
     v233 = exsi_sub_u(v219, v232, 64);
     v234 = UINT64_C(1024);
     if (v233 >= v234) { exsrt_abortus(1); return 0; }
     v236 = (unsigned char *)((uintptr_t)v231 + (uintptr_t)v233 * 8);
     v237 = exsi_f64_from_bits(exsi_ld_n(v236 + 0, 8));
-    v238 = (unsigned char *)((uintptr_t)v1 + 41017);
+    v238 = (unsigned char *)((uintptr_t)v1 + 41016);
     v239 = UINT64_C(1024);
     if (v219 >= v239) { exsrt_abortus(1); return 0; }
     v241 = (unsigned char *)((uintptr_t)v238 + (uintptr_t)v219 * 8);
     v242 = exsi_f64_from_bits(exsi_ld_n(v241 + 0, 8));
-    v243 = (unsigned char *)((uintptr_t)v1 + 41017);
+    v243 = (unsigned char *)((uintptr_t)v1 + 41016);
     v244 = UINT64_C(1);
     v245 = exsi_add_u(v219, v244, 64);
     v246 = UINT64_C(1024);
@@ -2927,7 +2961,7 @@ b45:
 b46:
     v268 = v2 / v266;
     v269 = exsi_f64_from_bits(UINT64_C(4607182418800017408));
-    v270 = (unsigned char *)((uintptr_t)v1 + 41017);
+    v270 = (unsigned char *)((uintptr_t)v1 + 41016);
     v271 = UINT64_C(1024);
     if (v219 >= v271) { exsrt_abortus(1); return 0; }
     v273 = (unsigned char *)((uintptr_t)v270 + (uintptr_t)v219 * 8);
@@ -2996,21 +3030,21 @@ b54:
         goto b56;
     }
 b55:
-    exsi_st_n(v1 + 49209, 8, exsi_bits_from_f64(v268));
-    exsi_st_n(v1 + 49217, 8, exsi_bits_from_f64(v295));
-    exsi_st_n(v1 + 49225, 8, v287);
-    exsi_st_n(v1 + 49233, 8, exsi_bits_from_f64(v266));
+    exsi_st_n(v1 + 49208, 8, exsi_bits_from_f64(v268));
+    exsi_st_n(v1 + 49216, 8, exsi_bits_from_f64(v295));
+    exsi_st_n(v1 + 49224, 8, v287);
+    exsi_st_n(v1 + 49232, 8, exsi_bits_from_f64(v266));
     v299 = UINT64_C(1);
     return v299;
 b56:
     v301 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49209, 8, exsi_bits_from_f64(v301));
+    exsi_st_n(v1 + 49208, 8, exsi_bits_from_f64(v301));
     v303 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49217, 8, exsi_bits_from_f64(v303));
+    exsi_st_n(v1 + 49216, 8, exsi_bits_from_f64(v303));
     v305 = UINT64_C(18446744073709551615);
-    exsi_st_n(v1 + 49225, 8, v305);
+    exsi_st_n(v1 + 49224, 8, v305);
     v307 = exsi_f64_from_bits(UINT64_C(0));
-    exsi_st_n(v1 + 49233, 8, exsi_bits_from_f64(v307));
+    exsi_st_n(v1 + 49232, 8, exsi_bits_from_f64(v307));
     v309 = UINT64_C(0);
     return v309;
 }
@@ -3071,10 +3105,10 @@ b3:
     }
 b4:
     v31 = exs_ul_detect_window(v1);
-    v32 = exsi_ld_n(v1 + 49241, 8);
+    v32 = exsi_ld_n(v1 + 49240, 8);
     v33 = UINT64_C(1);
     v34 = exsi_add_u(v32, v33, 64);
-    exsi_st_n(v1 + 49241, 8, v34);
+    exsi_st_n(v1 + 49240, 8, v34);
     return v31;
 b5:
     v28 = UINT64_C(1);
@@ -3094,7 +3128,7 @@ b7:
     if (v17 >= v18) { exsrt_abortus(1); return 0; }
     v20 = (unsigned char *)((uintptr_t)v16 + (uintptr_t)v17 * 8);
     v21 = exsi_f64_from_bits(exsi_ld_n(v20 + 0, 8));
-    v22 = (unsigned char *)((uintptr_t)v1 + 16441);
+    v22 = (unsigned char *)((uintptr_t)v1 + 16440);
     v23 = UINT64_C(2048);
     if (v6 >= v23) { exsrt_abortus(1); return 0; }
     v25 = (unsigned char *)((uintptr_t)v22 + (uintptr_t)v6 * 8);
@@ -3168,7 +3202,7 @@ uint64_t exs_ul_feed_float(unsigned char *p0, float p1)
     uint64_t t88;
     v1 = p0;
     v2 = p1;
-    v3 = exsi_norm_u(exsi_ld_n(v1 + 16440, 1), 8);
+    v3 = exsi_norm_u(exsi_ld_n(v1 + 49296, 1), 8);
     v4 = UINT64_C(1);
     v5 = (v3 == v4);
     if (v5) {
@@ -3193,12 +3227,12 @@ b3:
         goto b17;
     }
 b4:
-    v10 = exsi_ld_n(v1 + 49249, 8);
+    v10 = exsi_ld_n(v1 + 49256, 8);
     v11 = UINT64_C(1);
     v12 = exsi_add_u(v10, v11, 64);
-    exsi_st_n(v1 + 49249, 8, v12);
+    exsi_st_n(v1 + 49256, 8, v12);
     v14 = UINT64_C(0);
-    exsi_st_n(v1 + 16440, 1, v14);
+    exsi_st_n(v1 + 49296, 1, v14);
     goto b6;
 b5:
     v17 = exsi_f32_from_bits(UINT64_C(1065353216));
@@ -3212,12 +3246,12 @@ b6:
     v57 = UINT64_C(0);
     return v57;
 b7:
-    v20 = exsi_ld_n(v1 + 49257, 8);
+    v20 = exsi_ld_n(v1 + 49264, 8);
     v21 = UINT64_C(1);
     v22 = exsi_add_u(v20, v21, 64);
-    exsi_st_n(v1 + 49257, 8, v22);
+    exsi_st_n(v1 + 49264, 8, v22);
     v24 = UINT64_C(2);
-    exsi_st_n(v1 + 16440, 1, v24);
+    exsi_st_n(v1 + 49296, 1, v24);
     goto b9;
 b8:
     v27 = exsi_f32_from_bits(UINT64_C(1120534528));
@@ -3230,12 +3264,12 @@ b8:
 b9:
     goto b6;
 b10:
-    v30 = exsi_ld_n(v1 + 49265, 8);
+    v30 = exsi_ld_n(v1 + 49272, 8);
     v31 = UINT64_C(1);
     v32 = exsi_add_u(v30, v31, 64);
-    exsi_st_n(v1 + 49265, 8, v32);
+    exsi_st_n(v1 + 49272, 8, v32);
     v34 = UINT64_C(2);
-    exsi_st_n(v1 + 16440, 1, v34);
+    exsi_st_n(v1 + 49296, 1, v34);
     goto b12;
 b11:
     v37 = exsi_f32_from_bits(UINT64_C(1120665600));
@@ -3248,26 +3282,26 @@ b11:
 b12:
     goto b9;
 b13:
-    v40 = exsi_ld_n(v1 + 49273, 8);
+    v40 = exsi_ld_n(v1 + 49280, 8);
     v41 = UINT64_C(1);
     v42 = exsi_add_u(v40, v41, 64);
-    exsi_st_n(v1 + 49273, 8, v42);
+    exsi_st_n(v1 + 49280, 8, v42);
     v44 = UINT64_C(2);
-    exsi_st_n(v1 + 16440, 1, v44);
+    exsi_st_n(v1 + 49296, 1, v44);
     goto b15;
 b14:
-    v47 = exsi_ld_n(v1 + 49281, 8);
+    v47 = exsi_ld_n(v1 + 49288, 8);
     v48 = UINT64_C(1);
     v49 = exsi_add_u(v47, v48, 64);
-    exsi_st_n(v1 + 49281, 8, v49);
+    exsi_st_n(v1 + 49288, 8, v49);
     v51 = UINT64_C(0);
-    exsi_st_n(v1 + 16440, 1, v51);
+    exsi_st_n(v1 + 49296, 1, v51);
     goto b15;
 b15:
     goto b12;
 b16:
     v62 = UINT64_C(0);
-    exsi_st_n(v1 + 16440, 1, v62);
+    exsi_st_n(v1 + 49296, 1, v62);
     v64 = UINT64_C(0);
     return v64;
 b17:
@@ -3281,7 +3315,7 @@ b17:
     }
 b18:
     v70 = UINT64_C(1);
-    exsi_st_n(v1 + 16440, 1, v70);
+    exsi_st_n(v1 + 49296, 1, v70);
     v72 = UINT64_C(0);
     return v72;
 b19:
@@ -3329,6 +3363,31 @@ b23:
     return v99;
 }
 
+uint64_t exs_ul_hop_ready(unsigned char *p0)
+{
+    unsigned char *v1;
+    uint64_t v2;
+    uint64_t v3;
+    uint64_t v4;
+    uint64_t v6;
+    uint64_t v8;
+    v1 = p0;
+    v2 = exsi_ld_n(v1 + 16432, 8);
+    v3 = exsi_ld_n(v1 + 32, 8);
+    v4 = (v2 >= v3);
+    if (v4) {
+        goto b2;
+    } else {
+        goto b3;
+    }
+b2:
+    v6 = UINT64_C(1);
+    return v6;
+b3:
+    v8 = UINT64_C(0);
+    return v8;
+}
+
 uint64_t exs_ul_step_hop(unsigned char *p0)
 {
     unsigned char *v1;
@@ -3362,6 +3421,99 @@ b3:
     (void)v12;
     v13 = UINT64_C(1);
     return v13;
+}
+
+uint64_t exs_ul_step_hop_bounded(unsigned char *p0)
+{
+    unsigned char *v1;
+    uint64_t v2;
+    uint64_t v3;
+    uint64_t v4;
+    uint64_t v6;
+    uint64_t v8;
+    uint64_t v9;
+    uint64_t v10;
+    uint64_t v12;
+    uint64_t v13;
+    uint64_t v14;
+    uint64_t v15;
+    uint64_t v16;
+    uint64_t v17;
+    uint64_t v20;
+    uint64_t v22;
+    uint64_t v23;
+    v1 = p0;
+    v2 = exsi_ld_n(v1 + 16432, 8);
+    v3 = exsi_ld_n(v1 + 32, 8);
+    v4 = (v2 < v3);
+    if (v4) {
+        goto b2;
+    } else {
+        goto b3;
+    }
+b2:
+    v6 = UINT64_C(0);
+    return v6;
+b3:
+    v8 = exsi_ld_n(v1 + 16432, 8);
+    v9 = exsi_ld_n(v1 + 32, 8);
+    v10 = (v8 > v9);
+    if (v10) {
+        goto b4;
+    } else {
+        goto b5;
+    }
+b4:
+    v12 = exsi_ld_n(v1 + 32, 8);
+    v13 = exsi_sub_u(v8, v12, 64);
+    v14 = exsi_ld_n(v1 + 32, 8);
+    v15 = exsi_div_u(v13, v14, 64);
+    v16 = exsi_ld_n(v1 + 49248, 8);
+    v17 = exsi_add_u(v16, v15, 64);
+    exsi_st_n(v1 + 49248, 8, v17);
+    goto b5;
+b5:
+    v20 = UINT64_C(0);
+    exsi_st_n(v1 + 16432, 8, v20);
+    v22 = exs_ul_run_detection(v1);
+    (void)v22;
+    v23 = UINT64_C(1);
+    return v23;
+}
+
+uint64_t exs_ul_next_yin_delay_us(uint64_t p0)
+{
+    uint64_t v1;
+    uint64_t v2;
+    uint64_t v3;
+    uint64_t v5;
+    uint64_t v7;
+    uint64_t v8;
+    uint64_t v10;
+    v1 = p0;
+    v2 = UINT64_C(5000);
+    v3 = (v1 <= v2);
+    if (v3) {
+        goto b2;
+    } else {
+        goto b3;
+    }
+b2:
+    v5 = UINT64_C(5000);
+    return v5;
+b3:
+    v7 = UINT64_C(100000);
+    v8 = (v1 >= v7);
+    if (v8) {
+        goto b4;
+    } else {
+        goto b5;
+    }
+b4:
+    v10 = UINT64_C(100000);
+    return v10;
+b5:
+    return v1;
 }
 
 uint64_t exs_ul_midi_note_name(uint64_t p0, unsigned char *p1)
@@ -4266,9 +4418,9 @@ b2:
     v11 = UINT64_C(0);
     return v11;
 b3:
-    v13 = exsi_f64_from_bits(exsi_ld_n(v2 + 49209, 8));
-    v14 = exsi_f64_from_bits(exsi_ld_n(v2 + 49217, 8));
-    v15 = exsi_ld_n(v2 + 49225, 8);
+    v13 = exsi_f64_from_bits(exsi_ld_n(v2 + 49208, 8));
+    v14 = exsi_f64_from_bits(exsi_ld_n(v2 + 49216, 8));
+    v15 = exsi_ld_n(v2 + 49224, 8);
     v16 = exsi_f64_from_bits(exsi_ld_n(v1 + 17, 8));
     v17 = (v14 < v16);
     if (v17) {
@@ -5707,46 +5859,112 @@ uint64_t exs_ut_handle_line(unsigned char *p0, unsigned char *p1, unsigned char 
     uint64_t v294;
     uint64_t v296;
     uint64_t v297;
-    unsigned char *v299;
+    uint64_t v299;
     unsigned char *v300;
-    uint64_t v302;
-    uint64_t v304;
+    unsigned char *v301;
+    uint64_t v303;
     uint64_t v305;
     uint64_t v306;
-    unsigned char *v307;
+    uint64_t v307;
     unsigned char *v308;
-    uint64_t v310;
-    uint64_t v312;
+    unsigned char *v309;
+    uint64_t v311;
     uint64_t v313;
     uint64_t v314;
-    unsigned char *v315;
+    uint64_t v315;
     unsigned char *v316;
-    uint64_t v318;
-    uint64_t v320;
+    unsigned char *v317;
+    uint64_t v319;
     uint64_t v321;
     uint64_t v322;
-    unsigned char *v323;
+    uint64_t v323;
     unsigned char *v324;
-    uint64_t v326;
-    uint64_t v328;
+    unsigned char *v325;
+    uint64_t v327;
     uint64_t v329;
     uint64_t v330;
-    unsigned char *v331;
+    uint64_t v331;
     unsigned char *v332;
-    uint64_t v334;
-    uint64_t v336;
+    unsigned char *v333;
+    uint64_t v335;
     uint64_t v337;
     uint64_t v338;
     uint64_t v339;
     uint64_t v340;
     uint64_t v341;
-    unsigned char *v343;
-    unsigned char *v344;
-    uint64_t v346;
+    uint64_t v342;
+    uint64_t v344;
+    uint64_t v345;
+    uint64_t v347;
     uint64_t v348;
-    uint64_t v349;
-    uint64_t v350;
-    uint64_t v351;
+    unsigned char *v349;
+    unsigned char *v350;
+    uint64_t v352;
+    uint64_t v354;
+    uint64_t v355;
+    uint64_t v356;
+    unsigned char *v357;
+    unsigned char *v358;
+    uint64_t v360;
+    uint64_t v362;
+    uint64_t v363;
+    uint64_t v364;
+    unsigned char *v365;
+    unsigned char *v366;
+    uint64_t v368;
+    uint64_t v370;
+    uint64_t v371;
+    uint64_t v372;
+    unsigned char *v373;
+    unsigned char *v374;
+    uint64_t v376;
+    uint64_t v378;
+    uint64_t v379;
+    uint64_t v380;
+    uint64_t v381;
+    uint64_t v382;
+    uint64_t v384;
+    uint64_t v385;
+    unsigned char *v387;
+    unsigned char *v388;
+    uint64_t v390;
+    uint64_t v392;
+    uint64_t v393;
+    uint64_t v394;
+    unsigned char *v395;
+    unsigned char *v396;
+    uint64_t v398;
+    uint64_t v400;
+    uint64_t v401;
+    uint64_t v402;
+    unsigned char *v403;
+    unsigned char *v404;
+    uint64_t v406;
+    uint64_t v408;
+    uint64_t v409;
+    uint64_t v410;
+    unsigned char *v411;
+    unsigned char *v412;
+    uint64_t v414;
+    uint64_t v416;
+    uint64_t v417;
+    uint64_t v418;
+    unsigned char *v419;
+    unsigned char *v420;
+    uint64_t v422;
+    uint64_t v424;
+    uint64_t v425;
+    uint64_t v426;
+    uint64_t v427;
+    uint64_t v428;
+    uint64_t v429;
+    unsigned char *v431;
+    unsigned char *v432;
+    uint64_t v434;
+    uint64_t v436;
+    uint64_t v437;
+    uint64_t v438;
+    uint64_t v439;
     uint64_t t99;
     uint64_t t107;
     uint64_t t115;
@@ -5770,12 +5988,21 @@ uint64_t exs_ut_handle_line(unsigned char *p0, unsigned char *p1, unsigned char 
     _Alignas(8) unsigned char s238[16];
     _Alignas(8) unsigned char s246[16];
     _Alignas(8) unsigned char s254[16];
-    _Alignas(8) unsigned char s299[16];
-    _Alignas(8) unsigned char s307[16];
-    _Alignas(8) unsigned char s315[16];
-    _Alignas(8) unsigned char s323[16];
-    _Alignas(8) unsigned char s331[16];
-    _Alignas(8) unsigned char s343[16];
+    _Alignas(8) unsigned char s300[16];
+    _Alignas(8) unsigned char s308[16];
+    _Alignas(8) unsigned char s316[16];
+    _Alignas(8) unsigned char s324[16];
+    _Alignas(8) unsigned char s332[16];
+    _Alignas(8) unsigned char s349[16];
+    _Alignas(8) unsigned char s357[16];
+    _Alignas(8) unsigned char s365[16];
+    _Alignas(8) unsigned char s373[16];
+    _Alignas(8) unsigned char s387[16];
+    _Alignas(8) unsigned char s395[16];
+    _Alignas(8) unsigned char s403[16];
+    _Alignas(8) unsigned char s411[16];
+    _Alignas(8) unsigned char s419[16];
+    _Alignas(8) unsigned char s431[16];
     v1 = p0;
     v2 = p1;
     v3 = p2;
@@ -6104,11 +6331,11 @@ b24:
     goto b18;
 b25:
     v207 = exs_ul_step_hop(v1);
-    v208 = exsi_f64_from_bits(exsi_ld_n(v1 + 49209, 8));
+    v208 = exsi_f64_from_bits(exsi_ld_n(v1 + 49208, 8));
     v209 = exsi_f64_from_bits(UINT64_C(4652007308841189376));
     v210 = v208 * v209;
     v211 = exs_ul_round_i64(v210);
-    v212 = exsi_f64_from_bits(exsi_ld_n(v1 + 49217, 8));
+    v212 = exsi_f64_from_bits(exsi_ld_n(v1 + 49216, 8));
     v213 = exsi_f64_from_bits(UINT64_C(4666723172467343360));
     v214 = v212 * v213;
     v215 = exs_ul_round_i64(v214);
@@ -6147,7 +6374,7 @@ b25:
     exsi_st_n(v238 + 8, 8, v241);
     v243 = exsrt_scriptor_scribe(v5, v238);
     (void)v243;
-    v244 = exsi_ld_n(v1 + 49225, 8);
+    v244 = exsi_ld_n(v1 + 49224, 8);
     v245 = exs_ut_write_i64(v5, v244);
     (void)v245;
     v246 = s246;
@@ -6157,7 +6384,7 @@ b25:
     exsi_st_n(v246 + 8, 8, v249);
     v251 = exsrt_scriptor_scribe(v5, v246);
     (void)v251;
-    v252 = exsi_ld_n(v1 + 49225, 8);
+    v252 = exsi_ld_n(v1 + 49224, 8);
     v253 = exs_ut_write_name(v5, v252);
     (void)v253;
     v254 = s254;
@@ -6167,7 +6394,7 @@ b25:
     exsi_st_n(v254 + 8, 8, v257);
     v259 = exsrt_scriptor_scribe(v5, v254);
     (void)v259;
-    v260 = exsi_ld_n(v1 + 49241, 8);
+    v260 = exsi_ld_n(v1 + 49240, 8);
     v261 = exs_ut_write_u64(v5, v260);
     (void)v261;
     v262 = UINT64_C(10);
@@ -6192,12 +6419,12 @@ b27:
     v274 = (double)exsi_i64_from_bits(v269);
     v275 = exsi_f64_from_bits(UINT64_C(4562254508917369340));
     v276 = v274 * v275;
-    exsi_st_n(v1 + 49209, 8, exsi_bits_from_f64(v276));
+    exsi_st_n(v1 + 49208, 8, exsi_bits_from_f64(v276));
     v278 = (double)exsi_i64_from_bits(v270);
     v279 = exsi_f64_from_bits(UINT64_C(4547007122018943789));
     v280 = v278 * v279;
-    exsi_st_n(v1 + 49217, 8, exsi_bits_from_f64(v280));
-    exsi_st_n(v1 + 49225, 8, v271);
+    exsi_st_n(v1 + 49216, 8, exsi_bits_from_f64(v280));
+    exsi_st_n(v1 + 49224, 8, v271);
     v283 = exs_nt_step_from_ulation(v2, v1, v272, v273, v3);
     (void)v283;
     v284 = exs_ut_write_nt_out(v5, v3);
@@ -6222,7 +6449,7 @@ b29:
     v294 = UINT64_C(1);
     return v294;
 b30:
-    v296 = UINT64_C(67);
+    v296 = UINT64_C(66);
     v297 = (v18 == v296);
     if (v297) {
         goto b31;
@@ -6230,74 +6457,194 @@ b30:
         goto b32;
     }
 b31:
-    v299 = s299;
-    v300 = (unsigned char *)(uintptr_t)exsi_g26;
-    exsi_st_n(v299 + 0, sizeof(void *), (uint64_t)(uintptr_t)v300);
-    v302 = UINT64_C(8);
-    exsi_st_n(v299 + 8, 8, v302);
-    v304 = exsrt_scriptor_scribe(v5, v299);
-    (void)v304;
-    v305 = exsi_ld_n(v1 + 49249, 8);
-    v306 = exs_ut_write_u64(v5, v305);
-    (void)v306;
-    v307 = s307;
-    v308 = (unsigned char *)(uintptr_t)exsi_g27;
-    exsi_st_n(v307 + 0, sizeof(void *), (uint64_t)(uintptr_t)v308);
-    v310 = UINT64_C(6);
-    exsi_st_n(v307 + 8, 8, v310);
-    v312 = exsrt_scriptor_scribe(v5, v307);
-    (void)v312;
-    v313 = exsi_ld_n(v1 + 49257, 8);
-    v314 = exs_ut_write_u64(v5, v313);
-    (void)v314;
-    v315 = s315;
-    v316 = (unsigned char *)(uintptr_t)exsi_g28;
-    exsi_st_n(v315 + 0, sizeof(void *), (uint64_t)(uintptr_t)v316);
-    v318 = UINT64_C(11);
-    exsi_st_n(v315 + 8, 8, v318);
-    v320 = exsrt_scriptor_scribe(v5, v315);
-    (void)v320;
-    v321 = exsi_ld_n(v1 + 49265, 8);
-    v322 = exs_ut_write_u64(v5, v321);
-    (void)v322;
-    v323 = s323;
-    v324 = (unsigned char *)(uintptr_t)exsi_g29;
-    exsi_st_n(v323 + 0, sizeof(void *), (uint64_t)(uintptr_t)v324);
-    v326 = UINT64_C(10);
-    exsi_st_n(v323 + 8, 8, v326);
-    v328 = exsrt_scriptor_scribe(v5, v323);
-    (void)v328;
-    v329 = exsi_ld_n(v1 + 49273, 8);
-    v330 = exs_ut_write_u64(v5, v329);
-    (void)v330;
-    v331 = s331;
-    v332 = (unsigned char *)(uintptr_t)exsi_g30;
-    exsi_st_n(v331 + 0, sizeof(void *), (uint64_t)(uintptr_t)v332);
-    v334 = UINT64_C(9);
-    exsi_st_n(v331 + 8, 8, v334);
-    v336 = exsrt_scriptor_scribe(v5, v331);
-    (void)v336;
-    v337 = exsi_ld_n(v1 + 49281, 8);
-    v338 = exs_ut_write_u64(v5, v337);
-    (void)v338;
-    v339 = UINT64_C(10);
-    v340 = exsrt_scriptor_scribe_octeto(v5, v339);
-    (void)v340;
-    v341 = UINT64_C(1);
-    return v341;
+    v299 = exs_ul_step_hop_bounded(v1);
+    v300 = s300;
+    v301 = (unsigned char *)(uintptr_t)exsi_g26;
+    exsi_st_n(v300 + 0, sizeof(void *), (uint64_t)(uintptr_t)v301);
+    v303 = UINT64_C(11);
+    exsi_st_n(v300 + 8, 8, v303);
+    v305 = exsrt_scriptor_scribe(v5, v300);
+    (void)v305;
+    v306 = exsi_norm_u(v299, 8);
+    v307 = exs_ut_write_u64(v5, v306);
+    (void)v307;
+    v308 = s308;
+    v309 = (unsigned char *)(uintptr_t)exsi_g27;
+    exsi_st_n(v308 + 0, sizeof(void *), (uint64_t)(uintptr_t)v309);
+    v311 = UINT64_C(9);
+    exsi_st_n(v308 + 8, 8, v311);
+    v313 = exsrt_scriptor_scribe(v5, v308);
+    (void)v313;
+    v314 = exsi_ld_n(v1 + 49248, 8);
+    v315 = exs_ut_write_u64(v5, v314);
+    (void)v315;
+    v316 = s316;
+    v317 = (unsigned char *)(uintptr_t)exsi_g28;
+    exsi_st_n(v316 + 0, sizeof(void *), (uint64_t)(uintptr_t)v317);
+    v319 = UINT64_C(7);
+    exsi_st_n(v316 + 8, 8, v319);
+    v321 = exsrt_scriptor_scribe(v5, v316);
+    (void)v321;
+    v322 = exsi_ld_n(v1 + 16432, 8);
+    v323 = exs_ut_write_u64(v5, v322);
+    (void)v323;
+    v324 = s324;
+    v325 = (unsigned char *)(uintptr_t)exsi_g29;
+    exsi_st_n(v324 + 0, sizeof(void *), (uint64_t)(uintptr_t)v325);
+    v327 = UINT64_C(5);
+    exsi_st_n(v324 + 8, 8, v327);
+    v329 = exsrt_scriptor_scribe(v5, v324);
+    (void)v329;
+    v330 = exsi_ld_n(v1 + 49240, 8);
+    v331 = exs_ut_write_u64(v5, v330);
+    (void)v331;
+    v332 = s332;
+    v333 = (unsigned char *)(uintptr_t)exsi_g30;
+    exsi_st_n(v332 + 0, sizeof(void *), (uint64_t)(uintptr_t)v333);
+    v335 = UINT64_C(6);
+    exsi_st_n(v332 + 8, 8, v335);
+    v337 = exsrt_scriptor_scribe(v5, v332);
+    (void)v337;
+    v338 = exsi_ld_n(v1 + 49224, 8);
+    v339 = exs_ut_write_i64(v5, v338);
+    (void)v339;
+    v340 = UINT64_C(10);
+    v341 = exsrt_scriptor_scribe_octeto(v5, v340);
+    (void)v341;
+    v342 = UINT64_C(1);
+    return v342;
 b32:
-    v343 = s343;
-    v344 = (unsigned char *)(uintptr_t)exsi_g31;
-    exsi_st_n(v343 + 0, sizeof(void *), (uint64_t)(uintptr_t)v344);
-    v346 = UINT64_C(11);
-    exsi_st_n(v343 + 8, 8, v346);
-    v348 = exsrt_scriptor_scribe(v5, v343);
-    (void)v348;
-    v349 = UINT64_C(10);
-    v350 = exsrt_scriptor_scribe_octeto(v5, v349);
-    (void)v350;
-    v351 = UINT64_C(1);
-    return v351;
+    v344 = UINT64_C(80);
+    v345 = (v18 == v344);
+    if (v345) {
+        goto b33;
+    } else {
+        goto b34;
+    }
+b33:
+    v347 = exs_ut_parse_u64(v4);
+    v348 = exs_ul_next_yin_delay_us(v347);
+    v349 = s349;
+    v350 = (unsigned char *)(uintptr_t)exsi_g31;
+    exsi_st_n(v349 + 0, sizeof(void *), (uint64_t)(uintptr_t)v350);
+    v352 = UINT64_C(14);
+    exsi_st_n(v349 + 8, 8, v352);
+    v354 = exsrt_scriptor_scribe(v5, v349);
+    (void)v354;
+    v355 = UINT64_C(1024);
+    v356 = exs_ut_write_u64(v5, v355);
+    (void)v356;
+    v357 = s357;
+    v358 = (unsigned char *)(uintptr_t)exsi_g32;
+    exsi_st_n(v357 + 0, sizeof(void *), (uint64_t)(uintptr_t)v358);
+    v360 = UINT64_C(10);
+    exsi_st_n(v357 + 8, 8, v360);
+    v362 = exsrt_scriptor_scribe(v5, v357);
+    (void)v362;
+    v363 = UINT64_C(1);
+    v364 = exs_ut_write_u64(v5, v363);
+    (void)v364;
+    v365 = s365;
+    v366 = (unsigned char *)(uintptr_t)exsi_g33;
+    exsi_st_n(v365 + 0, sizeof(void *), (uint64_t)(uintptr_t)v366);
+    v368 = UINT64_C(11);
+    exsi_st_n(v365 + 8, 8, v368);
+    v370 = exsrt_scriptor_scribe(v5, v365);
+    (void)v370;
+    v371 = UINT64_C(2000);
+    v372 = exs_ut_write_u64(v5, v371);
+    (void)v372;
+    v373 = s373;
+    v374 = (unsigned char *)(uintptr_t)exsi_g34;
+    exsi_st_n(v373 + 0, sizeof(void *), (uint64_t)(uintptr_t)v374);
+    v376 = UINT64_C(10);
+    exsi_st_n(v373 + 8, 8, v376);
+    v378 = exsrt_scriptor_scribe(v5, v373);
+    (void)v378;
+    v379 = exs_ut_write_u64(v5, v348);
+    (void)v379;
+    v380 = UINT64_C(10);
+    v381 = exsrt_scriptor_scribe_octeto(v5, v380);
+    (void)v381;
+    v382 = UINT64_C(1);
+    return v382;
+b34:
+    v384 = UINT64_C(67);
+    v385 = (v18 == v384);
+    if (v385) {
+        goto b35;
+    } else {
+        goto b36;
+    }
+b35:
+    v387 = s387;
+    v388 = (unsigned char *)(uintptr_t)exsi_g35;
+    exsi_st_n(v387 + 0, sizeof(void *), (uint64_t)(uintptr_t)v388);
+    v390 = UINT64_C(8);
+    exsi_st_n(v387 + 8, 8, v390);
+    v392 = exsrt_scriptor_scribe(v5, v387);
+    (void)v392;
+    v393 = exsi_ld_n(v1 + 49256, 8);
+    v394 = exs_ut_write_u64(v5, v393);
+    (void)v394;
+    v395 = s395;
+    v396 = (unsigned char *)(uintptr_t)exsi_g36;
+    exsi_st_n(v395 + 0, sizeof(void *), (uint64_t)(uintptr_t)v396);
+    v398 = UINT64_C(6);
+    exsi_st_n(v395 + 8, 8, v398);
+    v400 = exsrt_scriptor_scribe(v5, v395);
+    (void)v400;
+    v401 = exsi_ld_n(v1 + 49264, 8);
+    v402 = exs_ut_write_u64(v5, v401);
+    (void)v402;
+    v403 = s403;
+    v404 = (unsigned char *)(uintptr_t)exsi_g37;
+    exsi_st_n(v403 + 0, sizeof(void *), (uint64_t)(uintptr_t)v404);
+    v406 = UINT64_C(11);
+    exsi_st_n(v403 + 8, 8, v406);
+    v408 = exsrt_scriptor_scribe(v5, v403);
+    (void)v408;
+    v409 = exsi_ld_n(v1 + 49272, 8);
+    v410 = exs_ut_write_u64(v5, v409);
+    (void)v410;
+    v411 = s411;
+    v412 = (unsigned char *)(uintptr_t)exsi_g38;
+    exsi_st_n(v411 + 0, sizeof(void *), (uint64_t)(uintptr_t)v412);
+    v414 = UINT64_C(10);
+    exsi_st_n(v411 + 8, 8, v414);
+    v416 = exsrt_scriptor_scribe(v5, v411);
+    (void)v416;
+    v417 = exsi_ld_n(v1 + 49280, 8);
+    v418 = exs_ut_write_u64(v5, v417);
+    (void)v418;
+    v419 = s419;
+    v420 = (unsigned char *)(uintptr_t)exsi_g39;
+    exsi_st_n(v419 + 0, sizeof(void *), (uint64_t)(uintptr_t)v420);
+    v422 = UINT64_C(9);
+    exsi_st_n(v419 + 8, 8, v422);
+    v424 = exsrt_scriptor_scribe(v5, v419);
+    (void)v424;
+    v425 = exsi_ld_n(v1 + 49288, 8);
+    v426 = exs_ut_write_u64(v5, v425);
+    (void)v426;
+    v427 = UINT64_C(10);
+    v428 = exsrt_scriptor_scribe_octeto(v5, v427);
+    (void)v428;
+    v429 = UINT64_C(1);
+    return v429;
+b36:
+    v431 = s431;
+    v432 = (unsigned char *)(uintptr_t)exsi_g40;
+    exsi_st_n(v431 + 0, sizeof(void *), (uint64_t)(uintptr_t)v432);
+    v434 = UINT64_C(11);
+    exsi_st_n(v431 + 8, 8, v434);
+    v436 = exsrt_scriptor_scribe(v5, v431);
+    (void)v436;
+    v437 = UINT64_C(10);
+    v438 = exsrt_scriptor_scribe_octeto(v5, v437);
+    (void)v438;
+    v439 = UINT64_C(1);
+    return v439;
 }
 
 uint64_t exs_initium(unsigned char *p0)
@@ -6314,26 +6661,27 @@ uint64_t exs_initium(unsigned char *p0)
     uint64_t v12;
     uint64_t v13;
     uint64_t v14;
-    uint64_t v15;
+    double v15;
     double v16;
-    double v17;
-    uint64_t v18;
-    double v19;
+    uint64_t v17;
+    double v18;
+    uint64_t v19;
     uint64_t v20;
     uint64_t v21;
     uint64_t v22;
     uint64_t v23;
     uint64_t v24;
     uint64_t v25;
-    unsigned char *v31;
-    double v32;
-    uint64_t v33;
-    uint64_t v35;
+    uint64_t v26;
+    unsigned char *v32;
+    double v33;
+    uint64_t v34;
     uint64_t v36;
     uint64_t v37;
-    unsigned char *v39;
-    uint64_t v41;
+    uint64_t v38;
+    unsigned char *v40;
     uint64_t v42;
+    uint64_t v43;
     unsigned char *v47;
     double v48;
     uint64_t v49;
@@ -6361,105 +6709,105 @@ uint64_t exs_initium(unsigned char *p0)
     unsigned char *v81;
     uint64_t v83;
     uint64_t v84;
-    unsigned char *v96;
-    uint64_t v97;
-    uint64_t v98;
-    double v99;
-    double v100;
-    uint64_t v101;
-    uint64_t v102;
+    unsigned char *v98;
+    uint64_t v99;
+    uint64_t v100;
+    double v101;
+    double v102;
     uint64_t v103;
     uint64_t v104;
     uint64_t v105;
     uint64_t v106;
     uint64_t v107;
     uint64_t v108;
-    unsigned char *v121;
-    uint64_t v122;
-    uint64_t v123;
-    unsigned char *v126;
-    uint64_t v127;
-    unsigned char *v130;
-    uint64_t v131;
-    unsigned char *v134;
-    uint64_t v135;
-    unsigned char *v138;
-    uint64_t v139;
-    unsigned char *v142;
-    uint64_t v143;
-    uint64_t v144;
-    unsigned char *v145;
+    uint64_t v109;
+    uint64_t v110;
+    unsigned char *v123;
+    uint64_t v124;
+    uint64_t v125;
+    unsigned char *v128;
+    uint64_t v129;
+    unsigned char *v132;
+    uint64_t v133;
+    unsigned char *v136;
+    uint64_t v137;
+    unsigned char *v140;
+    uint64_t v141;
+    unsigned char *v144;
+    uint64_t v145;
     uint64_t v146;
-    uint64_t v147;
+    unsigned char *v147;
+    uint64_t v148;
     uint64_t v149;
-    uint64_t v150;
     uint64_t v151;
-    unsigned char *v153;
-    uint64_t v155;
-    uint64_t v156;
-    uint64_t v160;
-    uint64_t v161;
+    uint64_t v152;
+    uint64_t v153;
+    unsigned char *v155;
+    uint64_t v157;
+    uint64_t v158;
     uint64_t v162;
+    uint64_t v163;
     uint64_t v164;
-    uint64_t v165;
+    uint64_t v166;
     uint64_t v167;
-    uint64_t v168;
-    uint64_t v171;
-    uint64_t v172;
+    uint64_t v169;
+    uint64_t v170;
     uint64_t v173;
     uint64_t v174;
     uint64_t v175;
     uint64_t v176;
+    uint64_t v177;
     uint64_t v178;
-    uint64_t v179;
+    uint64_t v180;
     uint64_t v181;
-    uint64_t v182;
-    uint64_t v185;
-    uint64_t v186;
+    uint64_t v183;
+    uint64_t v184;
     uint64_t v187;
     uint64_t v188;
     uint64_t v189;
+    uint64_t v190;
     uint64_t v191;
     uint64_t v193;
-    uint64_t v194;
-    uint64_t v197;
-    uint64_t v198;
+    uint64_t v195;
+    uint64_t v196;
+    uint64_t v199;
     uint64_t v200;
-    uint64_t v201;
     uint64_t v202;
+    uint64_t v203;
     uint64_t v204;
     uint64_t v206;
-    unsigned char *v207;
     uint64_t v208;
-    unsigned char *v210;
-    uint64_t v212;
-    uint64_t v213;
-    uint64_t v216;
-    uint64_t v217;
+    unsigned char *v209;
+    uint64_t v210;
+    unsigned char *v212;
+    uint64_t v214;
+    uint64_t v215;
     uint64_t v218;
-    uint64_t v221;
+    uint64_t v219;
+    uint64_t v220;
     uint64_t v223;
     uint64_t v225;
-    uint64_t v226;
     uint64_t v227;
-    uint64_t v231;
-    uint64_t t35;
+    uint64_t v228;
+    uint64_t v229;
+    uint64_t v233;
+    uint64_t t36;
     uint64_t t51;
     uint64_t t64;
     uint64_t t77;
-    uint64_t t149;
-    uint64_t t167;
-    uint64_t t181;
-    uint64_t t200;
-    uint64_t t204;
-    uint64_t t216;
-    uint64_t t225;
+    uint64_t t151;
+    uint64_t t169;
+    uint64_t t183;
+    uint64_t t202;
+    uint64_t t206;
+    uint64_t t218;
+    uint64_t t227;
     _Alignas(8) unsigned char s3[16];
     _Alignas(8) unsigned char s5[16];
-    _Alignas(1) unsigned char s7[49289];
-    _Alignas(1) unsigned char s96[75];
-    _Alignas(1) unsigned char s121[59];
-    _Alignas(1) unsigned char s142[2064];
+    _Alignas(1) unsigned char s7[49297];
+    _Alignas(1) unsigned char s98[75];
+    _Alignas(1) unsigned char s123[59];
+    _Alignas(1) unsigned char s144[2064];
     v1 = p0;
     v2 = exsrt_mundus_ambitus(v1);
     v3 = s3;
@@ -6474,49 +6822,49 @@ uint64_t exs_initium(unsigned char *p0)
     v12 = UINT64_C(64);
     v13 = UINT64_C(0);
     v14 = UINT64_C(0);
-    v15 = UINT64_C(0);
+    v15 = exsi_f64_from_bits(UINT64_C(0));
     v16 = exsi_f64_from_bits(UINT64_C(0));
-    v17 = exsi_f64_from_bits(UINT64_C(0));
-    v18 = UINT64_C(18446744073709551615);
-    v19 = exsi_f64_from_bits(UINT64_C(0));
+    v17 = UINT64_C(18446744073709551615);
+    v18 = exsi_f64_from_bits(UINT64_C(0));
+    v19 = UINT64_C(0);
     v20 = UINT64_C(0);
     v21 = UINT64_C(0);
     v22 = UINT64_C(0);
     v23 = UINT64_C(0);
     v24 = UINT64_C(0);
     v25 = UINT64_C(0);
+    v26 = UINT64_C(0);
     exsi_st_n(v7 + 0, 8, exsi_bits_from_f64(v8));
     exsi_st_n(v7 + 8, 8, exsi_bits_from_f64(v9));
     exsi_st_n(v7 + 16, 8, exsi_bits_from_f64(v10));
     exsi_st_n(v7 + 24, 8, exsi_bits_from_f64(v11));
     exsi_st_n(v7 + 32, 8, v12);
-    v31 = (unsigned char *)((uintptr_t)v7 + 40);
-    v32 = exsi_f64_from_bits(UINT64_C(0));
-    v33 = UINT64_C(0);
-    t35 = v33;
-    v35 = t35;
+    v32 = (unsigned char *)((uintptr_t)v7 + 40);
+    v33 = exsi_f64_from_bits(UINT64_C(0));
+    v34 = UINT64_C(0);
+    t36 = v34;
+    v36 = t36;
     goto b2;
 b2:
-    v36 = UINT64_C(2048);
-    v37 = (v35 < v36);
-    if (v37) {
+    v37 = UINT64_C(2048);
+    v38 = (v36 < v37);
+    if (v38) {
         goto b3;
     } else {
         goto b4;
     }
 b3:
-    v39 = (unsigned char *)((uintptr_t)v31 + (uintptr_t)v35 * 8);
-    exsi_st_n(v39 + 0, 8, exsi_bits_from_f64(v32));
-    v41 = UINT64_C(1);
-    v42 = v35 + v41;
-    t35 = v42;
-    v35 = t35;
+    v40 = (unsigned char *)((uintptr_t)v32 + (uintptr_t)v36 * 8);
+    exsi_st_n(v40 + 0, 8, exsi_bits_from_f64(v33));
+    v42 = UINT64_C(1);
+    v43 = v36 + v42;
+    t36 = v43;
+    v36 = t36;
     goto b2;
 b4:
     exsi_st_n(v7 + 16424, 8, v13);
     exsi_st_n(v7 + 16432, 8, v14);
-    exsi_st_n(v7 + 16440, 1, v15);
-    v47 = (unsigned char *)((uintptr_t)v7 + 16441);
+    v47 = (unsigned char *)((uintptr_t)v7 + 16440);
     v48 = exsi_f64_from_bits(UINT64_C(0));
     v49 = UINT64_C(0);
     t51 = v49;
@@ -6539,7 +6887,7 @@ b6:
     v51 = t51;
     goto b5;
 b7:
-    v60 = (unsigned char *)((uintptr_t)v7 + 32825);
+    v60 = (unsigned char *)((uintptr_t)v7 + 32824);
     v61 = exsi_f64_from_bits(UINT64_C(0));
     v62 = UINT64_C(0);
     t64 = v62;
@@ -6562,7 +6910,7 @@ b9:
     v64 = t64;
     goto b8;
 b10:
-    v73 = (unsigned char *)((uintptr_t)v7 + 41017);
+    v73 = (unsigned char *)((uintptr_t)v7 + 41016);
     v74 = exsi_f64_from_bits(UINT64_C(0));
     v75 = UINT64_C(0);
     t77 = v75;
@@ -6585,122 +6933,124 @@ b12:
     v77 = t77;
     goto b11;
 b13:
-    exsi_st_n(v7 + 49209, 8, exsi_bits_from_f64(v16));
-    exsi_st_n(v7 + 49217, 8, exsi_bits_from_f64(v17));
-    exsi_st_n(v7 + 49225, 8, v18);
-    exsi_st_n(v7 + 49233, 8, exsi_bits_from_f64(v19));
-    exsi_st_n(v7 + 49241, 8, v20);
-    exsi_st_n(v7 + 49249, 8, v21);
-    exsi_st_n(v7 + 49257, 8, v22);
-    exsi_st_n(v7 + 49265, 8, v23);
-    exsi_st_n(v7 + 49273, 8, v24);
-    exsi_st_n(v7 + 49281, 8, v25);
-    v96 = s96;
-    v97 = UINT64_C(0);
-    v98 = UINT64_C(0);
-    v99 = exsi_f64_from_bits(UINT64_C(4604480259023595110));
-    v100 = exsi_f64_from_bits(UINT64_C(4599075939470750515));
-    v101 = UINT64_C(2);
-    v102 = UINT64_C(100);
-    v103 = UINT64_C(0);
-    v104 = UINT64_C(18446744073709551615);
+    exsi_st_n(v7 + 49208, 8, exsi_bits_from_f64(v15));
+    exsi_st_n(v7 + 49216, 8, exsi_bits_from_f64(v16));
+    exsi_st_n(v7 + 49224, 8, v17);
+    exsi_st_n(v7 + 49232, 8, exsi_bits_from_f64(v18));
+    exsi_st_n(v7 + 49240, 8, v19);
+    exsi_st_n(v7 + 49248, 8, v20);
+    exsi_st_n(v7 + 49256, 8, v21);
+    exsi_st_n(v7 + 49264, 8, v22);
+    exsi_st_n(v7 + 49272, 8, v23);
+    exsi_st_n(v7 + 49280, 8, v24);
+    exsi_st_n(v7 + 49288, 8, v25);
+    exsi_st_n(v7 + 49296, 1, v26);
+    v98 = s98;
+    v99 = UINT64_C(0);
+    v100 = UINT64_C(0);
+    v101 = exsi_f64_from_bits(UINT64_C(4604480259023595110));
+    v102 = exsi_f64_from_bits(UINT64_C(4599075939470750515));
+    v103 = UINT64_C(2);
+    v104 = UINT64_C(100);
     v105 = UINT64_C(0);
     v106 = UINT64_C(18446744073709551615);
     v107 = UINT64_C(0);
-    v108 = UINT64_C(0);
-    exsi_st_n(v96 + 0, 1, v97);
-    exsi_st_n(v96 + 1, 8, v98);
-    exsi_st_n(v96 + 9, 8, exsi_bits_from_f64(v99));
-    exsi_st_n(v96 + 17, 8, exsi_bits_from_f64(v100));
-    exsi_st_n(v96 + 25, 8, v101);
-    exsi_st_n(v96 + 33, 8, v102);
-    exsi_st_n(v96 + 41, 1, v103);
-    exsi_st_n(v96 + 42, 8, v104);
-    exsi_st_n(v96 + 50, 1, v105);
-    exsi_st_n(v96 + 51, 8, v106);
-    exsi_st_n(v96 + 59, 8, v107);
-    exsi_st_n(v96 + 67, 8, v108);
-    v121 = s121;
-    v122 = UINT64_C(0);
-    v123 = UINT64_C(0);
-    exsi_st_n(v121 + 0, 8, v122);
-    exsi_st_n(v121 + 8, 1, v123);
-    v126 = (unsigned char *)((uintptr_t)v121 + 9);
-    v127 = UINT64_C(0);
-    exsi_st_n(v126 + 0, 1, v127);
-    exsi_st_n(v126 + 1, 1, v127);
-    v130 = (unsigned char *)((uintptr_t)v121 + 11);
-    v131 = UINT64_C(0);
-    exsi_st_n(v130 + 0, 8, v131);
-    exsi_st_n(v130 + 8, 8, v131);
-    v134 = (unsigned char *)((uintptr_t)v121 + 27);
-    v135 = UINT64_C(0);
-    exsi_st_n(v134 + 0, 8, v135);
-    exsi_st_n(v134 + 8, 8, v135);
-    v138 = (unsigned char *)((uintptr_t)v121 + 43);
-    v139 = UINT64_C(0);
-    exsi_st_n(v138 + 0, 8, v139);
-    exsi_st_n(v138 + 8, 8, v139);
-    v142 = s142;
-    v143 = UINT64_C(0);
-    v144 = UINT64_C(0);
-    v145 = (unsigned char *)((uintptr_t)v142 + 0);
+    v108 = UINT64_C(18446744073709551615);
+    v109 = UINT64_C(0);
+    v110 = UINT64_C(0);
+    exsi_st_n(v98 + 0, 1, v99);
+    exsi_st_n(v98 + 1, 8, v100);
+    exsi_st_n(v98 + 9, 8, exsi_bits_from_f64(v101));
+    exsi_st_n(v98 + 17, 8, exsi_bits_from_f64(v102));
+    exsi_st_n(v98 + 25, 8, v103);
+    exsi_st_n(v98 + 33, 8, v104);
+    exsi_st_n(v98 + 41, 1, v105);
+    exsi_st_n(v98 + 42, 8, v106);
+    exsi_st_n(v98 + 50, 1, v107);
+    exsi_st_n(v98 + 51, 8, v108);
+    exsi_st_n(v98 + 59, 8, v109);
+    exsi_st_n(v98 + 67, 8, v110);
+    v123 = s123;
+    v124 = UINT64_C(0);
+    v125 = UINT64_C(0);
+    exsi_st_n(v123 + 0, 8, v124);
+    exsi_st_n(v123 + 8, 1, v125);
+    v128 = (unsigned char *)((uintptr_t)v123 + 9);
+    v129 = UINT64_C(0);
+    exsi_st_n(v128 + 0, 1, v129);
+    exsi_st_n(v128 + 1, 1, v129);
+    v132 = (unsigned char *)((uintptr_t)v123 + 11);
+    v133 = UINT64_C(0);
+    exsi_st_n(v132 + 0, 8, v133);
+    exsi_st_n(v132 + 8, 8, v133);
+    v136 = (unsigned char *)((uintptr_t)v123 + 27);
+    v137 = UINT64_C(0);
+    exsi_st_n(v136 + 0, 8, v137);
+    exsi_st_n(v136 + 8, 8, v137);
+    v140 = (unsigned char *)((uintptr_t)v123 + 43);
+    v141 = UINT64_C(0);
+    exsi_st_n(v140 + 0, 8, v141);
+    exsi_st_n(v140 + 8, 8, v141);
+    v144 = s144;
+    v145 = UINT64_C(0);
     v146 = UINT64_C(0);
-    v147 = UINT64_C(0);
-    t149 = v147;
-    v149 = t149;
+    v147 = (unsigned char *)((uintptr_t)v144 + 0);
+    v148 = UINT64_C(0);
+    v149 = UINT64_C(0);
+    t151 = v149;
+    v151 = t151;
     goto b14;
 b14:
-    v150 = UINT64_C(2048);
-    v151 = (v149 < v150);
-    if (v151) {
+    v152 = UINT64_C(2048);
+    v153 = (v151 < v152);
+    if (v153) {
         goto b15;
     } else {
         goto b16;
     }
 b15:
-    v153 = (unsigned char *)((uintptr_t)v145 + (uintptr_t)v149 * 1);
-    exsi_st_n(v153 + 0, 1, v146);
-    v155 = UINT64_C(1);
-    v156 = v149 + v155;
-    t149 = v156;
-    v149 = t149;
+    v155 = (unsigned char *)((uintptr_t)v147 + (uintptr_t)v151 * 1);
+    exsi_st_n(v155 + 0, 1, v148);
+    v157 = UINT64_C(1);
+    v158 = v151 + v157;
+    t151 = v158;
+    v151 = t151;
     goto b14;
 b16:
-    exsi_st_n(v142 + 2048, 8, v143);
-    exsi_st_n(v142 + 2056, 8, v144);
-    v160 = UINT64_C(1);
-    v161 = UINT64_C(200000);
-    v162 = UINT64_C(0);
-    t167 = v162;
-    v167 = t167;
+    exsi_st_n(v144 + 2048, 8, v145);
+    exsi_st_n(v144 + 2056, 8, v146);
+    v162 = UINT64_C(1);
+    v163 = UINT64_C(200000);
+    v164 = UINT64_C(0);
+    t169 = v164;
+    v169 = t169;
     goto b17;
 b17:
-    v164 = UINT64_C(1);
-    v165 = (v160 == v164);
-    if (v165) {
+    v166 = UINT64_C(1);
+    v167 = (v162 == v166);
+    if (v167) {
         goto b20;
     } else {
         goto b19;
     }
 b18:
-    v171 = UINT64_C(1);
-    v172 = v167 + v171;
-    v173 = UINT64_C(0);
-    v174 = UINT64_C(0);
-    v175 = UINT64_C(2048);
+    v173 = UINT64_C(1);
+    v174 = v169 + v173;
+    v175 = UINT64_C(0);
     v176 = UINT64_C(0);
-    t200 = v173;
-    t181 = v176;
-    v200 = t200;
-    v181 = t181;
+    v177 = UINT64_C(2048);
+    v178 = UINT64_C(0);
+    t202 = v175;
+    t183 = v178;
+    v202 = t202;
+    v183 = t183;
     goto b22;
 b19:
-    v231 = UINT64_C(0);
-    return v231;
+    v233 = UINT64_C(0);
+    return v233;
 b20:
-    v168 = (v167 < v161);
-    if (v168) {
+    v170 = (v169 < v163);
+    if (v170) {
         goto b18;
     } else {
         goto b21;
@@ -6708,37 +7058,37 @@ b20:
 b21:
     { exsrt_abortus(5); return 0; }
 b22:
-    v178 = UINT64_C(1);
-    v179 = (v160 == v178);
-    if (v179) {
+    v180 = UINT64_C(1);
+    v181 = (v162 == v180);
+    if (v181) {
         goto b25;
     } else {
-        t225 = v174;
-        v225 = t225;
+        t227 = v176;
+        v227 = t227;
         goto b24;
     }
 b23:
-    v185 = UINT64_C(1);
-    v186 = v181 + v185;
-    v187 = exsi_norm_u(exsrt_lector_lege_octeto(v3), 16);
-    v188 = UINT64_C(256);
-    v189 = (v187 >= v188);
-    if (v189) {
+    v187 = UINT64_C(1);
+    v188 = v183 + v187;
+    v189 = exsi_norm_u(exsrt_lector_lege_octeto(v3), 16);
+    v190 = UINT64_C(256);
+    v191 = (v189 >= v190);
+    if (v191) {
         goto b27;
     } else {
         goto b28;
     }
 b24:
-    v217 = UINT64_C(0);
-    v218 = (v200 > v217);
-    if (v218) {
+    v219 = UINT64_C(0);
+    v220 = (v202 > v219);
+    if (v220) {
         goto b35;
     } else {
         goto b36;
     }
 b25:
-    v182 = (v181 < v175);
-    if (v182) {
+    v184 = (v183 < v177);
+    if (v184) {
         goto b23;
     } else {
         goto b26;
@@ -6746,75 +7096,75 @@ b25:
 b26:
     { exsrt_abortus(5); return 0; }
 b27:
-    v191 = UINT64_C(1);
-    t225 = v191;
-    v225 = t225;
+    v193 = UINT64_C(1);
+    t227 = v193;
+    v227 = t227;
     goto b24;
 b28:
-    v193 = UINT64_C(10);
-    v194 = (v187 == v193);
-    if (v194) {
+    v195 = UINT64_C(10);
+    v196 = (v189 == v195);
+    if (v196) {
         goto b29;
     } else {
         goto b30;
     }
 b29:
-    t225 = v174;
-    v225 = t225;
+    t227 = v176;
+    v227 = t227;
     goto b24;
 b30:
-    v197 = UINT64_C(13);
-    v198 = (v187 != v197);
-    if (v198) {
+    v199 = UINT64_C(13);
+    v200 = (v189 != v199);
+    if (v200) {
         goto b31;
     } else {
-        t204 = v198;
-        v204 = t204;
+        t206 = v200;
+        v206 = t206;
         goto b32;
     }
 b31:
-    v201 = UINT64_C(2048);
-    v202 = (v200 < v201);
-    t204 = v202;
-    v204 = t204;
+    v203 = UINT64_C(2048);
+    v204 = (v202 < v203);
+    t206 = v204;
+    v206 = t206;
     goto b32;
 b32:
-    if (v204) {
+    if (v206) {
         goto b33;
     } else {
-        t216 = v200;
-        v216 = t216;
+        t218 = v202;
+        v218 = t218;
         goto b34;
     }
 b33:
-    v206 = exsi_norm_u(v187, 8);
-    v207 = (unsigned char *)((uintptr_t)v142 + 0);
-    v208 = UINT64_C(2048);
-    if (v200 >= v208) { exsrt_abortus(1); return 0; }
-    v210 = (unsigned char *)((uintptr_t)v207 + (uintptr_t)v200 * 1);
-    exsi_st_n(v210 + 0, 1, v206);
-    v212 = UINT64_C(1);
-    v213 = exsi_add_u(v200, v212, 64);
-    t216 = v213;
-    v216 = t216;
+    v208 = exsi_norm_u(v189, 8);
+    v209 = (unsigned char *)((uintptr_t)v144 + 0);
+    v210 = UINT64_C(2048);
+    if (v202 >= v210) { exsrt_abortus(1); return 0; }
+    v212 = (unsigned char *)((uintptr_t)v209 + (uintptr_t)v202 * 1);
+    exsi_st_n(v212 + 0, 1, v208);
+    v214 = UINT64_C(1);
+    v215 = exsi_add_u(v202, v214, 64);
+    t218 = v215;
+    v218 = t218;
     goto b34;
 b34:
-    t200 = v216;
-    t181 = v186;
-    v200 = t200;
-    v181 = t181;
+    t202 = v218;
+    t183 = v188;
+    v202 = t202;
+    v183 = t183;
     goto b22;
 b35:
-    exsi_st_n(v142 + 2048, 8, v200);
-    v221 = UINT64_C(0);
-    exsi_st_n(v142 + 2056, 8, v221);
-    v223 = exs_ut_handle_line(v7, v96, v121, v142, v5);
-    (void)v223;
+    exsi_st_n(v144 + 2048, 8, v202);
+    v223 = UINT64_C(0);
+    exsi_st_n(v144 + 2056, 8, v223);
+    v225 = exs_ut_handle_line(v7, v98, v123, v144, v5);
+    (void)v225;
     goto b36;
 b36:
-    v226 = UINT64_C(0);
-    v227 = (v225 != v226);
-    if (v227) {
+    v228 = UINT64_C(0);
+    v229 = (v227 != v228);
+    if (v229) {
         goto b37;
     } else {
         goto b38;
@@ -6822,8 +7172,8 @@ b36:
 b37:
     goto b19;
 b38:
-    t167 = v172;
-    v167 = t167;
+    t169 = v174;
+    v169 = t169;
     goto b17;
 }
 

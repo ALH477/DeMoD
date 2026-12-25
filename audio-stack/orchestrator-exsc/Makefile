@@ -238,5 +238,15 @@ check-differential: $(ORCH_BIN)
 	$(MAKE) -C tests all
 	python3 tests/capture.py --orchestrator "$(CURDIR)/$(ORCH_BIN)" --differential
 
+check-latency: $(ORCH_BIN)
+	$(MAKE) -C tests all
+	python3 tests/run-control-latency-test.py \
+		--orchestrator "$(CURDIR)/$(ORCH_BIN)" \
+		--fake-rt "$(CURDIR)/tests/build/fake_rt" \
+		--shim "$(CURDIR)/tests/build/rt_priv_shim.so" \
+		--shm-dump "$(CURDIR)/tests/build/shm_dump" \
+		--rt-core 0 --requests 40 --interval-ms 20 \
+		--max-p99-ms 50 --max-max-ms 100 --check-pitch
+
 clean:
 	rm -rf $(BUILD)

@@ -273,6 +273,39 @@ functio ut_handle_line(
         redde 1;
     }
 
+    // B: bounded hop step (ul_step_hop_bounded) -> prints stepped, skipped_hops, since_hop, det, midi
+    si op eq 66 {
+        firma stepped: u8 = ul_step_hop_bounded(ul);
+        firma _1 = s.scribe("OK stepped=");
+        firma _2 = ut_write_u64(s, stepped sicut u64);
+        firma _3 = s.scribe(" skipped=");
+        firma _4 = ut_write_u64(s, (*ul).skipped_hops);
+        firma _5 = s.scribe(" since=");
+        firma _6 = ut_write_u64(s, (*ul).since_hop sicut u64);
+        firma _7 = s.scribe(" det=");
+        firma _8 = ut_write_u64(s, (*ul).detections);
+        firma _9 = s.scribe(" midi=");
+        firma _a = ut_write_i64(s, (*ul).last_midi);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // P <yin_elapsed_us>: print policy budgets + next_yin_delay_us
+    si op eq 80 {
+        firma el: u64 = ut_parse_u64(lb);
+        firma d: u64 = ul_next_yin_delay_us(el);
+        firma _1 = s.scribe("OK max_floats=");
+        firma _2 = ut_write_u64(s, UL_DRAIN_MAX_FLOATS sicut u64);
+        firma _3 = s.scribe(" max_hops=");
+        firma _4 = ut_write_u64(s, UL_DRAIN_MAX_HOPS sicut u64);
+        firma _5 = s.scribe(" budget_us=");
+        firma _6 = ut_write_u64(s, UL_DRAIN_BUDGET_US);
+        firma _7 = s.scribe(" delay_us=");
+        firma _8 = ut_write_u64(s, d);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
     // C: print evt-ring counters
     si op eq 67 {
         firma _1 = s.scribe("OK pong=");
@@ -309,7 +342,6 @@ publica functio initium(m: Mundus) -> u8 {
         ring_buf: [0.0; 2048],
         write_pos: 0,
         since_hop: 0,
-        frame_state: UL_FS_AUDIO,
         win_buf: [0.0; 2048],
         df_buf: [0.0; 1024],
         cmndf_buf: [0.0; 1024],
@@ -318,11 +350,13 @@ publica functio initium(m: Mundus) -> u8 {
         last_midi: -1,
         last_period: 0.0,
         detections: 0,
+        skipped_hops: 0,
         evt_pongs: 0,
         evt_xruns: 0,
         evt_fx_loaded: 0,
         evt_fx_errors: 0,
-        evt_unknown: 0
+        evt_unknown: 0,
+        frame_state: UL_FS_AUDIO
     };
 
     mutabilis nt: NoteTrackerState = NoteTrackerState {

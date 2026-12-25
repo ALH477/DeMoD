@@ -66,6 +66,13 @@ jobs:
             --orchestrator "$(pwd)/audio-stack/orchestrator-exsc/build/demod-orchestrator-exsc" \
             --fake-rt "$(pwd)/audio-stack/orchestrator-exsc/tests/build/fake_rt" \
             --shim "$(pwd)/audio-stack/orchestrator-exsc/tests/build/rt_priv_shim.so"
+          python3 audio-stack/orchestrator-exsc/tests/run-control-latency-test.py \
+            --orchestrator "$(pwd)/audio-stack/orchestrator-exsc/build/demod-orchestrator-exsc" \
+            --fake-rt "$(pwd)/audio-stack/orchestrator-exsc/tests/build/fake_rt" \
+            --shim "$(pwd)/audio-stack/orchestrator-exsc/tests/build/rt_priv_shim.so" \
+            --shm-dump "$(pwd)/audio-stack/orchestrator-exsc/tests/build/shm_dump" \
+            --rt-core 0 --requests 40 --interval-ms 20 \
+            --max-p99-ms 50 --max-max-ms 100 --check-pitch
 
       - name: Build BT_MIDI=1 with stub libdemod_bt and run BLE-MIDI host integration test
         run: |
