@@ -860,6 +860,76 @@ def lint():
     return 0
 
 
+
+MVP_DEFERRED_SESSIONS = {
+    "10-ulation-pitch",
+    "11-marketplace-online",
+    "12-marketplace-offline",
+}
+
+
+def _strip_log_sections(text):
+    """Return non-log lines for differential comparison (strict on wire/shm/argv/exit)."""
+    out = []
+    in_log = False
+    for line in text.splitlines():
+        if line in ("log:", "final-log:"):
+            in_log = True
+            continue
+        if in_log:
+            if line.startswith("  "):
+                continue
+            in_log = False
+        out.append(line)
+    return out
+
+
+def _canon_reply_json(raw):
+    """Parse a control reply JSON and normalize documented supervisor divergences."""
+    obj = json.loads(raw)
+    if isinstance(obj, dict):
+        data = obj.get("data")
+        if isinstance(data, dict) and isinstance(data.get("children"), list):
+            for ch in data["children"]:
+                if isinstance(ch, dict) and "uptime_us" in ch:
+                    # Documented divergences #2/#3: Exsecutor reports live uptime
+                    # while running (Haskell reports 0) and 0 on launch failure
+                    # (Haskell's launch race briefly accumulated nonzero uptime).
+                    ch["uptime_us"] = "<UPTIME>"
+    return obj
+
+
+def diff_transcripts(golden_text, captured_text):
+    """Compare golden vs captured in differential mode.
+
+    - log: and final-log: sections are ignored (log wording / backoff divergence).
+    - reply <json> lines are compared as parsed JSON values (allowing formatting
+      differences and documented uptime_us divergence).
+    - All other lines (dumps, rt-log, rt-cmds, socket mode, exit status, etc.)
+      are compared strictly.
+    Returns a list of human-readable difference strings (empty on match).
+    """
+    g_lines = _strip_log_sections(golden_text)
+    c_lines = _strip_log_sections(captured_text)
+    diffs = []
+    n = max(len(g_lines), len(c_lines))
+    for i in range(n):
+        gl = g_lines[i] if i < len(g_lines) else "<EOF>"
+        cl = c_lines[i] if i < len(c_lines) else "<EOF>"
+        if gl == cl:
+            continue
+        if gl.startswith("reply ") and cl.startswith("reply "):
+            try:
+                gj = _canon_reply_json(gl[6:])
+                cj = _canon_reply_json(cl[6:])
+                if gj == cj:
+                    continue
+            except Exception:
+                pass
+        diffs.append("line %d:\n  golden:   %s\n  captured: %s" % (i + 1, gl, cl))
+    return diffs
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--orchestrator", type=Path)
@@ -869,6 +939,8 @@ def main():
     ap.add_argument("--shim", type=Path, default=HERE / "build" / "rt_priv_shim.so")
     ap.add_argument("--session", action="append")
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--differential", action="store_true")
+    ap.add_argument("--core-only", action="store_true")
     ap.add_argument("--update", action="store_true")
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--out", type=Path)
@@ -883,6 +955,11 @@ def main():
     sessions = sorted(SESSIONS.glob("*.session"))
     if opts.session:
         sessions = [p for p in sessions if p.name[: -len(".session")] in opts.session]
+    if opts.core_only:
+        skipped = [p.name[: -len(".session")] for p in sessions if p.name[: -len(".session")] in MVP_DEFERRED_SESSIONS]
+        sessions = [p for p in sessions if p.name[: -len(".session")] not in MVP_DEFERRED_SESSIONS]
+        if skipped:
+            log("core-only: skipping MVP-deferred sessions: " + ", ".join(skipped))
     if not sessions:
         log("no sessions")
         return 2
@@ -894,7 +971,7 @@ def main():
     if busy:
         log("refusing to start: /dev/shm already has " + ", ".join(busy))
         return 2
-    out = opts.out or (Path(tempfile.mkdtemp(prefix="golden-out-")) if (opts.check or opts.runs > 1) else GOLDEN)
+    out = opts.out or (Path(tempfile.mkdtemp(prefix="golden-out-")) if (opts.check or opts.differential or opts.runs > 1) else GOLDEN)
     out.mkdir(parents=True, exist_ok=True)
     work_root = Path(tempfile.mkdtemp(prefix="demod-golden-"))
     failures = 0
@@ -929,8 +1006,26 @@ def main():
                 sys.stderr.writelines(difflib.unified_diff(g.read_text().splitlines(True), first[name].splitlines(True), "golden", "captured"))
         if failures == 0:
             log("check: %d goldens reproduced" % len(sessions))
+    if opts.differential:
+        for p in sessions:
+            name = p.name[: -len(".session")]
+            g = GOLDEN / (name + ".golden")
+            if not g.exists():
+                failures += 1
+                log("MISSING golden: " + g.name)
+                continue
+            d = diff_transcripts(g.read_text(), first[name])
+            if d:
+                failures += 1
+                log("DIFFERS (differential): %s (%d diff(s))" % (g.name, len(d)))
+                for item in d[:20]:
+                    sys.stderr.write(item + "\n")
+            else:
+                log("PASS (differential): " + name)
+        if failures == 0:
+            log("differential: %d/%d sessions passed" % (len(sessions), len(sessions)))
     shutil.rmtree(work_root, ignore_errors=True)
-    if (opts.check or opts.runs > 1) and not opts.out:
+    if (opts.check or opts.differential or opts.runs > 1) and not opts.out:
         log("captured output kept in " + str(out))
     return 1 if failures else 0
 

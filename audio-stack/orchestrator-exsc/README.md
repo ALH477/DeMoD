@@ -317,7 +317,7 @@ python3 tests/run-json-tests.py --bin 'qemu-riscv64 build/json-test-riscv64' --r
 - **Strings:** decodes all RFC 8259 escapes including `\uXXXX` and UTF-16
   surrogate pairs (`\uD800..�` + `\uDC00..�` → 4-byte UTF-8),
   rejecting lone/mismatched surrogates and unescaped control bytes `< 0x20`.
-  Encodes `\"`, `\\`, `\n`, `\r`, `\t`, and all other bytes `< 0x20` as
+  Encodes `\"`, `\`, `\n`, `\r`, `\t`, and all other bytes `< 0x20` as
   lowercase `\u00xx` (including `0x08` → `\u0008` and `0x0c` → `\u000c`); `/`
   and non-ASCII UTF-8 pass through verbatim.
 - **Numbers:** parsed numbers are stored as exact decimal `Scientific` values
@@ -490,3 +490,51 @@ machine via these events and actions:
 3. **Live `uptime_us` while running:** `sup_get_uptime_us(st, now_us)` returns
    `total_up_us + (now_us - start_us)` while `Running`, rather than staying `0`
    until the first child exits.
+
+## C11 Host & Working Binary (PR 6)
+
+`src/orchestrator_bridge.exsc` and `src/hospes_orchestrator.c` assemble the
+pure-Exsecutor modules (`json.exsc`, `control.exsc`, `argv.exsc`,
+`supervisor.exsc`) into a standalone `demod-orchestrator-exsc` binary with
+zero policy in C.
+
+| File | Purpose |
+|---|---|
+| `src/orchestrator_bridge.exsc` | Pure-Exsecutor flat ABI bridge (`exs_orch_*`) so C never assumes struct offsets |
+| `src/hospes_orchestrator.c` | Portable C11/POSIX host: CLI, SHM IPC, AF_UNIX control socket, fork/exec + O_CLOEXEC exec pipe, self-pipe signals, single `poll()` loop |
+| `generated/*.gen.c` | Pre-emitted C11 from Exsecutor `517e1ab` (`exsc --emitte c`) for CI and cross-builds without `exsc`/`fasmg` |
+
+### Building, testing, and cross-compiling
+
+```sh
+cd audio-stack/orchestrator-exsc
+
+# Build from committed generated/*.gen.c (no exsc or GHC needed):
+make build-from-generated CC=gcc
+python3 tests/run-json-tests.py --bin build/json-test
+python3 tests/run-control-tests.py --bin build/control-test
+python3 tests/run-supervisor-tests.py --bin build/supervisor-test
+
+# Run golden harness in differential mode (all 12 core sessions):
+make check-differential
+
+# Regenerate & verify generated/*.gen.c on an x86-64 host with exsc:
+make sync-generated
+make check-generated
+
+# Cross-compile for riscv64 (MonarchyOS / Framework 13 FML13V01):
+make build-from-generated CC='riscv64-linux-gnu-gcc -static'
+```
+
+### MVP stubs & documented divergences
+
+- **MVP stubs (logged clearly on startup; full ports follow):**
+  - **Ulation pitch detection** (`10-ulation-pitch`): stubbed; `/demod-audio-evt` pitch analysis not yet ported.
+  - **Marketplace bridge** (`--marketplace`, `11-marketplace-online`, `12-marketplace-offline`): CLI flags parsed and validated; HTTP bridge and `/demod-mkt-shm` not yet ported.
+  - **Synth note tracker** (`--synth`): CLI flag parsed; pitch-to-note tracker not yet ported.
+  - **BLE-MIDI** (`--bt-midi`, `13-bt-midi-disabled`): logged and ignored, matching the Nix-built Haskell orchestrator (`--flag=-bt-midi`).
+- **Documented divergences from Haskell (in `supervisor.exsc`):**
+  1. Reconfigure resets `backoff_ms` to `restart_base_ms` alongside `restarts=0` (repeated reconfigures stay at 200 ms instead of doubling 400/800/1600 ms).
+  2. Launch failure (exit 200–204) never enters `Running`, so `uptime_us` stays `0`.
+  3. `get_health` reports live `uptime_us` while `Running` instead of `0`.
+- **Differential mode (`capture.py --differential --core-only`):** compares control replies as parsed JSON values (normalizing `children[*].uptime_us`), ignores `log:`/`final-log:` wording, and compares all other wire artifacts (`rt-log`, `rt-cmds`, SHM dumps, socket mode, exit status, after-exit cleanup) strictly.

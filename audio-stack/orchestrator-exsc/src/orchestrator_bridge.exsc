@@ -1,0 +1,351 @@
+// audio-stack/orchestrator-exsc/src/orchestrator_bridge.exsc
+// Pure Exsecutor flat ABI bridge for the C11 host (hospes_orchestrator.c).
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Design:
+//   - Zero syscalls, zero heap allocation; C host owns opaque byte buffers
+//     for each struct (ControlState, HostInput, ControlOut, SupState,
+//     SupActions, ArgvSpec, ArgvOut, JsonArena) and accesses fields only
+//     through these functions, avoiding any C-side struct offset assumptions.
+//   - Every function takes at most 6 parameters.
+
+// ============================================================================
+// ControlState & HostInput initialization
+// ============================================================================
+
+functio orch_ctl_init(st: &mutabilis ControlState, has_setup_marker: u8) -> u8 {
+    firma _c = ctl_init_state(st);
+    (*st).has_setup_marker = has_setup_marker;
+    redde 1;
+}
+
+functio orch_host_init(host: &mutabilis HostInput) -> u8 {
+    (*host).hb_alive = 0;
+    (*host).hb_callbacks = 0;
+    (*host).hb_xruns = 0;
+    (*host).hb_cpu_load = 0.0;
+    (*host).hb_timestamp_us = 0;
+    (*host).now_us = 0;
+    (*host).setup_complete = 0;
+    (*host).rt_running = 0;
+    (*host).cmd_ring_full = 0;
+    (*host).child_count = 1;
+    // "demod-rt"
+    (*host).child_name[0] = 100;
+    (*host).child_name[1] = 101;
+    (*host).child_name[2] = 109;
+    (*host).child_name[3] = 111;
+    (*host).child_name[4] = 100;
+    (*host).child_name[5] = 45;
+    (*host).child_name[6] = 114;
+    (*host).child_name[7] = 116;
+    (*host).child_name_len[0] = 8;
+    (*host).child_status[0] = CTL_STATUS_STARTING;
+    (*host).child_restarts[0] = 0;
+    (*host).child_uptime_us[0] = 0;
+    redde 1;
+}
+
+functio orch_init_slot_begin(st: &mutabilis ControlState, slot: mensura) -> u8 {
+    si slot ge CTL_MAX_SLOTS { redde 0; }
+    (*st).slot_loaded[slot] = 1;
+    (*st).slot_path_len[slot] = 0;
+    redde 1;
+}
+
+functio orch_init_slot_byte(st: &mutabilis ControlState, slot: mensura, b: u8) -> u8 {
+    si slot ge CTL_MAX_SLOTS { redde 0; }
+    firma len: mensura = (*st).slot_path_len[slot];
+    si len ge CTL_PATH_CAP { redde 0; }
+    firma off: mensura = slot * CTL_PATH_CAP + len;
+    (*st).slot_path[off] = b;
+    (*st).slot_path_len[slot] = len + 1;
+    redde 1;
+}
+
+// Sync ControlState's 16-slot table into ArgvSpec and build ArgvOut.
+functio orch_build_argv(
+    st: &mutabilis ControlState,
+    sup: &mutabilis SupState,
+    spec: &mutabilis ArgvSpec,
+    out: &mutabilis ArgvOut
+) -> u8 {
+    firma _c = argv_spec_set_core(spec, (*sup).rt_core);
+    per s in 0..16 {
+        si (*st).slot_loaded[s] ne 0 {
+            firma _b = argv_spec_slot_begin(spec, s, 0);
+            firma len: mensura = (*st).slot_path_len[s];
+            firma base: mensura = s * CTL_PATH_CAP;
+            per i in 0..len {
+                firma byte: u8 = (*st).slot_path[base + i];
+                firma _p = argv_spec_slot_push(spec, s, byte);
+            }
+        } aliter {
+            firma _u = argv_spec_slot_unload(spec, s);
+        }
+    }
+    redde argv_build(spec, out);
+}
+
+functio orch_argv_argc(out: &mutabilis ArgvOut) -> mensura {
+    redde (*out).argc;
+}
+
+functio orch_argv_off(out: &mutabilis ArgvOut, idx: mensura) -> u32 {
+    si idx ge ARGV_MAX_ARGS { redde 0; }
+    redde (*out).arg_off[idx];
+}
+
+functio orch_argv_len(out: &mutabilis ArgvOut, idx: mensura) -> u32 {
+    si idx ge ARGV_MAX_ARGS { redde 0; }
+    redde (*out).arg_len[idx];
+}
+
+functio orch_argv_buf_len(out: &mutabilis ArgvOut) -> mensura {
+    redde (*out).buf_len;
+}
+
+functio orch_argv_buf_byte(out: &mutabilis ArgvOut, pos: mensura) -> u8 {
+    si pos ge ARGV_BUF_CAP { redde 0; }
+    redde (*out).buf[pos];
+}
+
+functio orch_argv_overflow(out: &mutabilis ArgvOut) -> u8 {
+    redde (*out).overflow;
+}
+
+// ============================================================================
+// HostInput & Control dispatch helpers
+// ============================================================================
+
+functio orch_sup_state_to_ctl(s: u8) -> u8 {
+    si s eq SUP_STATE_STARTING { redde CTL_STATUS_STARTING; }
+    si s eq SUP_STATE_RUNNING { redde CTL_STATUS_RUNNING; }
+    si s eq SUP_STATE_RESTARTING { redde CTL_STATUS_RESTARTING; }
+    si s eq SUP_STATE_FAILED { redde CTL_STATUS_FAILED; }
+    redde CTL_STATUS_STOPPED;
+}
+
+functio orch_host_set_hb(
+    host: &mutabilis HostInput,
+    alive: u8,
+    callbacks: i64,
+    xruns: i64,
+    cpu_load: f32,
+    hb_ts_us: i64
+) -> u8 {
+    (*host).hb_alive = alive;
+    (*host).hb_callbacks = callbacks;
+    (*host).hb_xruns = xruns;
+    (*host).hb_cpu_load = cpu_load;
+    (*host).hb_timestamp_us = hb_ts_us;
+    redde 1;
+}
+
+functio orch_host_sync_sup(
+    host: &mutabilis HostInput,
+    sup: &mutabilis SupState,
+    now_us: u64,
+    setup_complete: u8,
+    cmd_ring_full: u8
+) -> u8 {
+    (*host).now_us = now_us sicut i64;
+    (*host).setup_complete = setup_complete;
+    (*host).cmd_ring_full = cmd_ring_full;
+    (*host).rt_running = sup_can_reconfigure(sup);
+    (*host).child_status[0] = orch_sup_state_to_ctl((*sup).state);
+    (*host).child_restarts[0] = (*sup).restarts sicut i64;
+    (*host).child_uptime_us[0] = sup_get_uptime_us(sup, now_us) sicut i64;
+    redde 1;
+}
+
+functio orch_arena_inp_reset(a: &mutabilis JsonArena) -> u8 {
+    (*a).inp_len = 0;
+    redde 1;
+}
+
+functio orch_arena_inp_push(a: &mutabilis JsonArena, b: u8) -> u8 {
+    firma n: mensura = (*a).inp_len;
+    si n ge JSON_MAX_INP { redde 0; }
+    (*a).inp[n] = b;
+    (*a).inp_len = n + 1;
+    redde 1;
+}
+
+functio orch_arena_out_len(a: &mutabilis JsonArena) -> mensura {
+    redde (*a).out_len;
+}
+
+functio orch_arena_out_byte(a: &mutabilis JsonArena, idx: mensura) -> u8 {
+    si idx ge JSON_MAX_OUT { redde 0; }
+    redde (*a).out_buf[idx];
+}
+
+functio orch_ctl_pending_len(st: &mutabilis ControlState) -> mensura {
+    redde (*st).pending_raw_path_len;
+}
+
+functio orch_ctl_pending_byte(st: &mutabilis ControlState, idx: mensura) -> u8 {
+    si idx ge CTL_PATH_CAP { redde 0; }
+    redde (*st).pending_raw_path[idx];
+}
+
+functio orch_out_status(out: &mutabilis ControlOut) -> u8 {
+    redde (*out).status;
+}
+
+functio orch_out_cmd_len(out: &mutabilis ControlOut) -> mensura {
+    redde (*out).cmd_len;
+}
+
+functio orch_out_cmd_float(out: &mutabilis ControlOut, idx: mensura) -> f32 {
+    si idx ge 4 { redde 0.0; }
+    redde (*out).cmd_floats[idx];
+}
+
+functio orch_out_snapshot_updated(out: &mutabilis ControlOut) -> u8 {
+    redde (*out).snapshot_updated;
+}
+
+functio orch_out_reconfigure_rt(out: &mutabilis ControlOut) -> u8 {
+    redde (*out).reconfigure_rt;
+}
+
+// ============================================================================
+// Router snapshot shadow state getters
+// ============================================================================
+
+functio orch_snap_is_dirty(st: &mutabilis ControlState) -> u8 {
+    redde (*st).snapshot_dirty;
+}
+
+functio orch_snap_clear_dirty(st: &mutabilis ControlState) -> u8 {
+    (*st).snapshot_dirty = 0;
+    redde 1;
+}
+
+functio orch_snap_pitch_hz(st: &mutabilis ControlState) -> f32 {
+    redde (*st).pitch_hz;
+}
+
+functio orch_snap_pitch_conf(st: &mutabilis ControlState) -> f32 {
+    redde (*st).pitch_confidence;
+}
+
+functio orch_snap_midi_note(st: &mutabilis ControlState) -> i64 {
+    redde (*st).midi_note;
+}
+
+functio orch_snap_bpm(st: &mutabilis ControlState) -> f32 {
+    redde (*st).tempo_bpm;
+}
+
+functio orch_snap_beat_count(st: &mutabilis ControlState) -> u32 {
+    redde (*st).tempo_beat_count;
+}
+
+functio orch_snap_fx_bypass_mask(st: &mutabilis ControlState) -> u32 {
+    redde (*st).fx_bypass_mask;
+}
+
+functio orch_snap_fx_param(st: &mutabilis ControlState, idx: mensura) -> f32 {
+    si idx ge 16 { redde 0.0; }
+    redde (*st).fx_params[idx];
+}
+
+functio orch_snap_synth_mix_mode(st: &mutabilis ControlState) -> u32 {
+    redde (*st).synth_mix_mode;
+}
+
+functio orch_snap_synth_gain(st: &mutabilis ControlState) -> f32 {
+    redde (*st).synth_gain;
+}
+
+// ============================================================================
+// Supervisor action & state getters
+// ============================================================================
+
+functio orch_act_count(acts: &mutabilis SupActions) -> mensura {
+    redde (*acts).count;
+}
+
+functio orch_act_kind(acts: &mutabilis SupActions, idx: mensura) -> u8 {
+    si idx ge SUP_MAX_ACTIONS { redde 0; }
+    redde (*acts).kind[idx];
+}
+
+functio orch_act_pid(acts: &mutabilis SupActions, idx: mensura) -> i64 {
+    si idx ge SUP_MAX_ACTIONS { redde 0; }
+    redde (*acts).pid[idx];
+}
+
+functio orch_act_sig(acts: &mutabilis SupActions, idx: mensura) -> u8 {
+    si idx ge SUP_MAX_ACTIONS { redde 0; }
+    redde (*acts).sig[idx];
+}
+
+functio orch_act_wakeup_us(acts: &mutabilis SupActions, idx: mensura) -> u64 {
+    si idx ge SUP_MAX_ACTIONS { redde 0; }
+    redde (*acts).wakeup_us[idx];
+}
+
+functio orch_act_rt_core(acts: &mutabilis SupActions, idx: mensura) -> i64 {
+    si idx ge SUP_MAX_ACTIONS { redde 0; }
+    redde (*acts).rt_core[idx];
+}
+
+functio orch_act_prio(acts: &mutabilis SupActions, idx: mensura) -> i64 {
+    si idx ge SUP_MAX_ACTIONS { redde 0; }
+    redde (*acts).sched_fifo_prio[idx];
+}
+
+functio orch_act_mlock(acts: &mutabilis SupActions, idx: mensura) -> u8 {
+    si idx ge SUP_MAX_ACTIONS { redde 0; }
+    redde (*acts).mlock_all[idx];
+}
+
+functio orch_sup_state(sup: &mutabilis SupState) -> u8 {
+    redde (*sup).state;
+}
+
+functio orch_sup_pid(sup: &mutabilis SupState) -> i64 {
+    redde (*sup).pid;
+}
+
+functio orch_sup_restarts(sup: &mutabilis SupState) -> u64 {
+    redde (*sup).restarts;
+}
+
+functio orch_sup_backoff_ms(sup: &mutabilis SupState) -> u64 {
+    redde (*sup).backoff_ms;
+}
+
+functio orch_sup_fail_code(sup: &mutabilis SupState) -> u32 {
+    redde (*sup).fail_code;
+}
+
+functio orch_sup_kill_reason(sup: &mutabilis SupState) -> u8 {
+    redde (*sup).kill_reason;
+}
+
+functio orch_sup_next_wakeup_us(sup: &mutabilis SupState) -> u64 {
+    redde (*sup).next_wakeup_us;
+}
+
+functio orch_sup_shutting_down(sup: &mutabilis SupState) -> u8 {
+    redde (*sup).shutting_down;
+}
+
+functio orch_sup_has_affinity(sup: &mutabilis SupState) -> u8 {
+    redde (*sup).has_affinity;
+}
+
+functio orch_sup_has_sched_fifo(sup: &mutabilis SupState) -> u8 {
+    redde (*sup).has_sched_fifo;
+}
+
+functio orch_sup_shutdown_ms(sup: &mutabilis SupState) -> u64 {
+    redde (*sup).shutdown_ms;
+}

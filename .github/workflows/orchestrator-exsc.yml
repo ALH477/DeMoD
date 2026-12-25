@@ -26,11 +26,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # No GHC here: running the goldens needs the Haskell orchestrator, which
-      # CI does not build yet. This checks that the test helpers compile
-      # cleanly and that sessions and goldens are well-formed.
       - name: Build fake_rt, shm_dump and the test-only shim with -Werror
         run: make -C audio-stack/orchestrator-exsc/tests clean all CFLAGS="-std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror"
 
       - name: Lint sessions and goldens
         run: make -C audio-stack/orchestrator-exsc/tests lint
+
+  core-and-host:
+    name: orchestrator-exsc core, C11 host & differential goldens
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Builds from committed generated/*.gen.c (emitted by exsc --emitte c at
+      # pinned Exsecutor commit 517e1ab) with gcc -std=c11 -Wall -Wextra -Werror.
+      # No GHC and no exsc/fasmg toolchain required in CI.
+      - name: Build json-test, control-test, supervisor-test and demod-orchestrator-exsc
+        run: make -C audio-stack/orchestrator-exsc build-from-generated CC=gcc
+
+      - name: Run pure-Exsecutor unit & golden test suites
+        run: |
+          cd audio-stack/orchestrator-exsc
+          python3 tests/run-json-tests.py --bin build/json-test
+          python3 tests/run-control-tests.py --bin build/control-test
+          python3 tests/run-supervisor-tests.py --bin build/supervisor-test
+
+      - name: Build test helpers and run core differential golden sessions
+        run: |
+          make -C audio-stack/orchestrator-exsc/tests all CFLAGS="-std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror"
+          python3 audio-stack/orchestrator-exsc/tests/capture.py \
+            --orchestrator "$(pwd)/audio-stack/orchestrator-exsc/build/demod-orchestrator-exsc" \
+            --differential --core-only
