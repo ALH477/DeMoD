@@ -1,0 +1,294 @@
+// audio-stack/orchestrator-exsc/src/argv.exsc
+// Pure Exsecutor child-argv builder for demod-rt.
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Produces the exact argv vector expected by demod-rt (ProcessTree.hs:35-52,
+// Control.hs:228-231, goldens 01, 05, 15):
+//   [binary, "--core", "<rt_core>", "--faust-slot", "<i>", "<path>", ...]
+//
+// Rules:
+//   - "--core <rt_core>" is always emitted explicitly (default 4).
+//   - Slots 0..15 are emitted in ascending index order; empty slots are skipped.
+//   - Synth slots have "instrument:" prepended unless the path already starts
+//     with "instrument:".
+//   - Each argument in ArgvOut.buf is NUL-terminated so a C11 host can build
+//     char *argv[] directly from arg_off[i] without copying.
+//   - Every function takes at most 6 parameters (fasmg ABI limit).
+
+firma ARGV_MAX_SLOTS: mensura = 16;
+firma ARGV_MAX_PATH: mensura = 512;
+firma ARGV_MAX_ARGS: mensura = 64;
+firma ARGV_BUF_CAP: mensura = 12288;
+
+structura ArgvSpec {
+    rt_core: i64
+    bin_path: acies<u8, 512>
+    bin_len: mensura
+    slot_paths: acies<u8, 8192>
+    slot_len: acies<mensura, 16>
+    slot_loaded: acies<u8, 16>
+    slot_synth: acies<u8, 16>
+}
+
+structura ArgvOut {
+    buf: acies<u8, 12288>
+    buf_len: mensura
+    arg_off: acies<u32, 64>
+    arg_len: acies<u32, 64>
+    argc: mensura
+    overflow: u8
+}
+
+functio argv_spec_init(spec: &mutabilis ArgvSpec, rt_core: i64) -> u8 {
+    (*spec).rt_core = rt_core;
+    (*spec).bin_len = 0;
+    per i in 0..16 {
+        (*spec).slot_len[i] = 0;
+        (*spec).slot_loaded[i] = 0;
+        (*spec).slot_synth[i] = 0;
+    }
+    redde 1;
+}
+
+functio argv_spec_set_core(spec: &mutabilis ArgvSpec, rt_core: i64) -> u8 {
+    (*spec).rt_core = rt_core;
+    redde 1;
+}
+
+functio argv_spec_bin_clear(spec: &mutabilis ArgvSpec) -> u8 {
+    (*spec).bin_len = 0;
+    redde 1;
+}
+
+functio argv_spec_bin_push(spec: &mutabilis ArgvSpec, b: u8) -> u8 {
+    firma n: mensura = (*spec).bin_len;
+    si n ge ARGV_MAX_PATH { redde 0; }
+    (*spec).bin_path[n] = b;
+    (*spec).bin_len = n + 1;
+    redde 1;
+}
+
+functio argv_spec_slot_begin(spec: &mutabilis ArgvSpec, slot: mensura, is_synth: u8) -> u8 {
+    si slot ge ARGV_MAX_SLOTS { redde 0; }
+    (*spec).slot_len[slot] = 0;
+    (*spec).slot_loaded[slot] = 1;
+    (*spec).slot_synth[slot] = is_synth;
+    redde 1;
+}
+
+functio argv_spec_slot_push(spec: &mutabilis ArgvSpec, slot: mensura, b: u8) -> u8 {
+    si slot ge ARGV_MAX_SLOTS { redde 0; }
+    firma len: mensura = (*spec).slot_len[slot];
+    si len ge ARGV_MAX_PATH { redde 0; }
+    firma off: mensura = slot * ARGV_MAX_PATH + len;
+    (*spec).slot_paths[off] = b;
+    (*spec).slot_len[slot] = len + 1;
+    redde 1;
+}
+
+functio argv_spec_slot_unload(spec: &mutabilis ArgvSpec, slot: mensura) -> u8 {
+    si slot ge ARGV_MAX_SLOTS { redde 0; }
+    (*spec).slot_len[slot] = 0;
+    (*spec).slot_loaded[slot] = 0;
+    (*spec).slot_synth[slot] = 0;
+    redde 1;
+}
+
+functio argv_out_reset(out: &mutabilis ArgvOut) -> u8 {
+    (*out).buf_len = 0;
+    (*out).argc = 0;
+    (*out).overflow = 0;
+    redde 1;
+}
+
+functio argv_out_putc(out: &mutabilis ArgvOut, b: u8) -> u8 {
+    firma n: mensura = (*out).buf_len;
+    si n ge ARGV_BUF_CAP {
+        (*out).overflow = 1;
+        redde 0;
+    }
+    (*out).buf[n] = b;
+    (*out).buf_len = n + 1;
+    redde 1;
+}
+
+functio argv_out_begin_arg(out: &mutabilis ArgvOut) -> u8 {
+    firma idx: mensura = (*out).argc;
+    si idx ge ARGV_MAX_ARGS {
+        (*out).overflow = 1;
+        redde 0;
+    }
+    firma off: mensura = (*out).buf_len;
+    (*out).arg_off[idx] = off sicut u32;
+    (*out).arg_len[idx] = 0;
+    redde 1;
+}
+
+functio argv_out_end_arg(out: &mutabilis ArgvOut) -> u8 {
+    firma idx: mensura = (*out).argc;
+    si idx ge ARGV_MAX_ARGS {
+        (*out).overflow = 1;
+        redde 0;
+    }
+    firma start: mensura = ((*out).arg_off[idx]) sicut mensura;
+    firma end: mensura = (*out).buf_len;
+    si end ge start {
+        (*out).arg_len[idx] = (end - start) sicut u32;
+    }
+    firma _z = argv_out_putc(out, 0);
+    (*out).argc = idx + 1;
+    redde 1;
+}
+
+functio argv_out_put_i64(out: &mutabilis ArgvOut, v: i64) -> u8 {
+    mutabilis digits: acies<u8, 24> = [0; 24];
+    mutabilis n: mensura = 0;
+    mutabilis mag: u64 = 0;
+    si v lt 0 {
+        firma _m = argv_out_putc(out, 45);
+        mag = (0 - v) sicut u64;
+    } aliter {
+        mag = v sicut u64;
+    }
+    si mag eq 0 {
+        firma _z = argv_out_putc(out, 48);
+        redde 1;
+    }
+    dum mag gt 0 terminus 24 {
+        firma q: u64 = mag / 10;
+        firma d: u64 = mag - q * 10;
+        digits[n] = (48 + d) sicut u8;
+        n = n + 1;
+        mag = mag / 10;
+    }
+    mutabilis i: mensura = n;
+    dum i gt 0 terminus 24 {
+        i = i - 1;
+        firma _p = argv_out_putc(out, digits[i]);
+    }
+    redde 1;
+}
+
+functio argv_out_put_lit_core(out: &mutabilis ArgvOut) -> u8 {
+    // "--core"
+    firma _0 = argv_out_putc(out, 45);
+    firma _1 = argv_out_putc(out, 45);
+    firma _2 = argv_out_putc(out, 99);
+    firma _3 = argv_out_putc(out, 111);
+    firma _4 = argv_out_putc(out, 114);
+    firma _5 = argv_out_putc(out, 101);
+    redde 1;
+}
+
+functio argv_out_put_lit_faust_slot(out: &mutabilis ArgvOut) -> u8 {
+    // "--faust-slot"
+    firma _0  = argv_out_putc(out, 45);
+    firma _1  = argv_out_putc(out, 45);
+    firma _2  = argv_out_putc(out, 102);
+    firma _3  = argv_out_putc(out, 97);
+    firma _4  = argv_out_putc(out, 117);
+    firma _5  = argv_out_putc(out, 115);
+    firma _6  = argv_out_putc(out, 116);
+    firma _7  = argv_out_putc(out, 45);
+    firma _8  = argv_out_putc(out, 115);
+    firma _9  = argv_out_putc(out, 108);
+    firma _10 = argv_out_putc(out, 111);
+    firma _11 = argv_out_putc(out, 116);
+    redde 1;
+}
+
+functio argv_out_put_lit_instrument(out: &mutabilis ArgvOut) -> u8 {
+    // "instrument:"
+    firma _0  = argv_out_putc(out, 105);
+    firma _1  = argv_out_putc(out, 110);
+    firma _2  = argv_out_putc(out, 115);
+    firma _3  = argv_out_putc(out, 116);
+    firma _4  = argv_out_putc(out, 114);
+    firma _5  = argv_out_putc(out, 117);
+    firma _6  = argv_out_putc(out, 109);
+    firma _7  = argv_out_putc(out, 101);
+    firma _8  = argv_out_putc(out, 110);
+    firma _9  = argv_out_putc(out, 116);
+    firma _10 = argv_out_putc(out, 58);
+    redde 1;
+}
+
+functio argv_slot_has_instrument_prefix(spec: &mutabilis ArgvSpec, slot: mensura) -> u8 {
+    firma len: mensura = (*spec).slot_len[slot];
+    si len lt 11 { redde 0; }
+    firma base: mensura = slot * ARGV_MAX_PATH;
+    si (*spec).slot_paths[base + 0]  ne 105 { redde 0; }
+    si (*spec).slot_paths[base + 1]  ne 110 { redde 0; }
+    si (*spec).slot_paths[base + 2]  ne 115 { redde 0; }
+    si (*spec).slot_paths[base + 3]  ne 116 { redde 0; }
+    si (*spec).slot_paths[base + 4]  ne 114 { redde 0; }
+    si (*spec).slot_paths[base + 5]  ne 117 { redde 0; }
+    si (*spec).slot_paths[base + 6]  ne 109 { redde 0; }
+    si (*spec).slot_paths[base + 7]  ne 101 { redde 0; }
+    si (*spec).slot_paths[base + 8]  ne 110 { redde 0; }
+    si (*spec).slot_paths[base + 9]  ne 116 { redde 0; }
+    si (*spec).slot_paths[base + 10] ne 58  { redde 0; }
+    redde 1;
+}
+
+functio argv_build(spec: &mutabilis ArgvSpec, out: &mutabilis ArgvOut) -> u8 {
+    firma _r = argv_out_reset(out);
+
+    // argv[0]: binary path
+    firma _b0 = argv_out_begin_arg(out);
+    firma blen: mensura = (*spec).bin_len;
+    per i in 0..blen {
+        firma ch: u8 = (*spec).bin_path[i];
+        firma _p = argv_out_putc(out, ch);
+    }
+    firma _e0 = argv_out_end_arg(out);
+
+    // argv[1]: "--core"
+    firma _b1 = argv_out_begin_arg(out);
+    firma _c1 = argv_out_put_lit_core(out);
+    firma _e1 = argv_out_end_arg(out);
+
+    // argv[2]: "<rt_core>"
+    firma _b2 = argv_out_begin_arg(out);
+    firma core_val: i64 = (*spec).rt_core;
+    firma _c2 = argv_out_put_i64(out, core_val);
+    firma _e2 = argv_out_end_arg(out);
+
+    // Slots 0..15
+    per s in 0..16 {
+        firma loaded: u8 = (*spec).slot_loaded[s];
+        firma slen: mensura = (*spec).slot_len[s];
+        si loaded ne 0 et slen gt 0 {
+            // "--faust-slot"
+            firma _bs0 = argv_out_begin_arg(out);
+            firma _cs0 = argv_out_put_lit_faust_slot(out);
+            firma _es0 = argv_out_end_arg(out);
+
+            // "<s>"
+            firma _bs1 = argv_out_begin_arg(out);
+            firma _cs1 = argv_out_put_i64(out, s sicut i64);
+            firma _es1 = argv_out_end_arg(out);
+
+            // "[instrument:]<path>"
+            firma _bs2 = argv_out_begin_arg(out);
+            firma is_synth: u8 = (*spec).slot_synth[s];
+            si is_synth ne 0 {
+                firma has_pfx: u8 = argv_slot_has_instrument_prefix(spec, s);
+                si has_pfx eq 0 {
+                    firma _ip = argv_out_put_lit_instrument(out);
+                }
+            }
+            firma base: mensura = s * ARGV_MAX_PATH;
+            per j in 0..slen {
+                firma ch: u8 = (*spec).slot_paths[base + j];
+                firma _p = argv_out_putc(out, ch);
+            }
+            firma _es2 = argv_out_end_arg(out);
+        }
+    }
+
+    si (*out).overflow ne 0 { redde 0; }
+    redde 1;
+}
