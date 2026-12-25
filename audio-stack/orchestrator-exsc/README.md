@@ -411,3 +411,82 @@ heap allocation, every function `<= 6` parameters).
   the test driver emits newlines explicitly via `s.scribe_octeto(10)`.
 - `EXS-E0310` (aliased `&mutabilis` reads), `EXS-E0308` (large integer
   literals), and the 6-parameter `fasmg` limit were respected throughout.
+
+## Supervisor state machine and child argv (PR 5)
+
+`src/supervisor.exsc` and `src/argv.exsc` implement the `demod-rt` supervision
+state machine and child-argv builder in pure Exsecutor (zero syscalls, zero
+heap allocation, every function <= 6 parameters for `fasmg` compatibility).
+Time (`now_us`, monotonic microseconds) is an explicit input event so tests are
+100% deterministic without sleeps or processes.
+
+| File | Purpose |
+|---|---|
+| `src/argv.exsc` | Child-argv builder: always emits `--core <rt_core>` (default 4), then `--faust-slot <i> <path>` for loaded slots `0..15` with `instrument:` prefix for synth slots (idempotent); NUL-terminated entries in `ArgvOut.buf` |
+| `src/supervisor.exsc` | Pure supervision state machine (`Starting`, `Running(pid)`, `Restarting(n)`, `Failed(code)`, `Stopped`), backoff, heartbeat timeout, graceful kill (`SIGTERM` → 5000 ms → `SIGKILL` → reap), reconfigure, shutdown, health query |
+| `src/supervisor_test_main.exsc` | Host-less stdin/stdout test driver (uses only `ambitus`: `read`/`write`/`exit_group`) |
+| `tests/run-supervisor-tests.py` | Deterministic test suite replaying timelines derived from goldens 01, 05, 06, 07, 08, 09, 15 plus unit tests and C11-vs-fasmg parity |
+
+### Building and testing
+
+```sh
+cd audio-stack/orchestrator-exsc
+make supervisor ref-supervisor check-supervisor
+
+# Cross-compile for riscv64 and verify parity under qemu-riscv64:
+CC='riscv64-linux-gnu-gcc -static' make build-from-c-supervisor SUP_BIN=build/supervisor-test-riscv64
+python3 tests/run-supervisor-tests.py --bin 'qemu-riscv64 build/supervisor-test-riscv64' --ref build/supervisor-test.ref
+```
+
+### Host contract (for PR 6 C11 host)
+
+The C11 host owns syscall plumbing only (fork/exec, `O_CLOEXEC` exec-confirmation
+pipe, `kill`, `waitpid`, monotonic clock, poll timer) and drives the state
+machine via these events and actions:
+
+- **Input events into Exsecutor:**
+  - `sup_start(st, acts, now_us)` — initial launch request.
+  - `sup_on_launched(st, acts, pid, now_us)` — called **only** after the child's
+    `exec` succeeds (host reads EOF on an `O_CLOEXEC` pipe from the child).
+  - `sup_on_launch_failed(st, acts, code, now_us)` — called when `fork` fails or
+    the `O_CLOEXEC` pipe / early exit reports a terminal pre-exec/exec code
+    (`200` affinity, `201` SCHED_FIFO, `202` RLIMIT_MEMLOCK, `203` mlockall,
+    `204` exec failure).
+  - `sup_on_heartbeat(st, ts_us)` — latest `rt_timestamp_us` sampled from
+    `/demod-heartbeat`.
+  - `sup_on_tick(st, acts, now_us)` — called on the scheduled wakeup deadline
+    (50 ms monitor cadence while running, `SIGTERM → SIGKILL` deadline, or
+    backoff restart deadline).
+  - `sup_on_child_exited(st, acts, pid, exit_code, term_sig, now_us)` — called
+    after `waitpid` reaps the child.
+  - `sup_on_reconfigure(st, acts, old_shutdown_ms, now_us)` — after checking
+    `sup_can_reconfigure(st)` and updating spec/slots; returns `1` if accepted,
+    `0` if refused (`"demod-rt is not currently running"`).
+  - `sup_on_shutdown(st, acts, now_us)` — on `SIGTERM`/`SIGINT` to the
+    orchestrator.
+- **Output actions emitted in `SupActions`:**
+  - `SUP_ACT_SPAWN(rt_core, sched_fifo_prio, mlock_all, spec_gen)` — host builds
+    argv via `argv_build(aspec, aout)`, creates an `O_CLOEXEC` pipe, forks,
+    applies CPU affinity / `SCHED_FIFO` / `RLIMIT_MEMLOCK` / `mlockall` in the
+    child (exiting `200..203` on failure), and calls `execvp` (exiting `204` on
+    failure).
+  - `SUP_ACT_KILL(pid, SIGTERM | SIGKILL)` — host sends signal to `pid`.
+  - `SUP_ACT_SCHEDULE_WAKEUP(wakeup_us)` — host arms (or disarms if `0`) its
+    poll-loop timer for `wakeup_us`.
+
+### Documented divergences from Haskell
+
+1. **Backoff resets on reconfigure:** `sup_on_reconfigure` resets both
+   `restarts = 0` and `backoff_ms = restart_base_ms` (100 ms), so repeated
+   `load_fx`/`unload_fx`/`synth.load`/`synth.unload` restarts always use the
+   initial 200 ms delay instead of Haskell's doubling 200 / 400 / 800 / 1600 ms
+   while logging `restart #1`.
+2. **Launch-failure race fixed:** Haskell transitions to `Running pid`
+   immediately after `forkProcess` before `exec` completes, briefly reporting
+   `"running"` and accepting `load_fx` when the RT binary is missing. The
+   Exsecutor supervisor stays in `Starting` (`"starting"`) until the host
+   confirms `exec` via `sup_on_launched` (using an `O_CLOEXEC` pipe); pre-exec
+   or exec failures (`200..204`) transition directly to `Failed`.
+3. **Live `uptime_us` while running:** `sup_get_uptime_us(st, now_us)` returns
+   `total_up_us + (now_us - start_us)` while `Running`, rather than staying `0`
+   until the first child exits.

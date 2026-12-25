@@ -78,3 +78,36 @@ check: $(BIN) $(CTL_BIN)
 
 clean:
 	rm -rf $(BUILD)
+
+# --- Supervisor state machine & child argv (PR 5) ---
+SUP_SRCS  := src/argv.exsc src/supervisor.exsc src/supervisor_test_main.exsc
+SUP_GEN_C := $(BUILD)/supervisor-test.gen.c
+SUP_BIN   := $(BUILD)/supervisor-test
+SUP_REF   := $(SUP_BIN).ref
+
+.PHONY: supervisor emit-c-supervisor build-from-c-supervisor ref-supervisor check-supervisor
+
+supervisor: $(SUP_BIN)
+
+emit-c-supervisor: $(SUP_GEN_C)
+
+build-from-c-supervisor: $(SUP_GEN_C) $(JSON_HOST)
+	$(CC) $(CFLAGS) $(SUP_GEN_C) $(JSON_HOST) -o $(SUP_BIN)
+
+ref-supervisor: $(SUP_REF)
+
+$(SUP_GEN_C): $(SUP_SRCS) | $(BUILD)
+	$(EXSC) aedifica --hospes x86_64-linux --emitte c $(SUP_SRCS) -o $@
+
+$(SUP_BIN): $(SUP_GEN_C) $(JSON_HOST)
+	$(CC) $(CFLAGS) $(SUP_GEN_C) $(JSON_HOST) -o $@
+
+$(BUILD)/supervisor-test.asm: $(SUP_SRCS) | $(BUILD)
+	$(EXSC) aedifica --hospes x86_64-linux $(SUP_SRCS) -o $@
+
+$(SUP_REF): $(BUILD)/supervisor-test.asm
+	INCLUDE=$(FASMG_INCLUDE) $(FASMG) $< $@
+	chmod +x $@
+
+check-supervisor: $(SUP_BIN)
+	python3 tests/run-supervisor-tests.py --bin "$(SUP_BIN)" $(if $(wildcard $(SUP_REF)),--ref "$(SUP_REF)",)

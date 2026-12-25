@@ -1,0 +1,504 @@
+// audio-stack/orchestrator-exsc/src/supervisor_test_main.exsc
+// Host-less stdin/stdout test entry for the Exsecutor supervisor & argv builder.
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Derives only ambitus (stdin/stdout) from Mundus so the freestanding x86-64
+// fasmg build uses only read, write and exit_group.
+//
+// Line protocol on stdin:
+//   D                                                  init demod-rt defaults
+//   I <core> <prio> <mlock> <base> <max> <shut> <maxR> <hbMs>
+//   B <path>                                           set binary path
+//   L <slot> <is_synth> <path>                         load faust slot
+//   U <slot>                                           unload faust slot
+//   A                                                  build & print argv
+//   S <now_us>                                         sup_start
+//   C <pid> <now_us>                                   sup_on_launched
+//   F <code> <now_us>                                  sup_on_launch_failed
+//   P <ts_us>                                          sup_on_heartbeat
+//   T <now_us>                                         sup_on_tick
+//   E <pid> <exit_code> <term_sig> <now_us>            sup_on_child_exited
+//   R <core> <prio> <mlock> <hb_ms> <now_us>           sup_on_reconfigure
+//   X <now_us>                                         sup_on_shutdown
+//   H <now_us>                                         health / state query
+
+firma ST_MAX_LINE: mensura = 1024;
+
+structura LineBuf {
+    buf: acies<u8, 1024>
+    len: mensura
+    pos: mensura
+}
+
+functio st_skip_ws(lb: &mutabilis LineBuf) -> u8 {
+    dum (*lb).pos lt (*lb).len terminus 1024 {
+        firma ch: u8 = (*lb).buf[(*lb).pos];
+        si ch eq 32 vel ch eq 9 {
+            (*lb).pos = (*lb).pos + 1;
+        } aliter {
+            rumpe;
+        }
+    }
+    redde 1;
+}
+
+functio st_parse_u64(lb: &mutabilis LineBuf) -> u64 {
+    firma _s = st_skip_ws(lb);
+    mutabilis v: u64 = 0;
+    dum (*lb).pos lt (*lb).len terminus 64 {
+        firma ch: u8 = (*lb).buf[(*lb).pos];
+        si ch ge 48 et ch le 57 {
+            v = v * 10 + ((ch - 48) sicut u64);
+            (*lb).pos = (*lb).pos + 1;
+        } aliter {
+            rumpe;
+        }
+    }
+    redde v;
+}
+
+functio st_parse_i64(lb: &mutabilis LineBuf) -> i64 {
+    firma _s = st_skip_ws(lb);
+    mutabilis neg: u8 = 0;
+    si (*lb).pos lt (*lb).len {
+        si (*lb).buf[(*lb).pos] eq 45 {
+            neg = 1;
+            (*lb).pos = (*lb).pos + 1;
+        }
+    }
+    firma mag: u64 = st_parse_u64(lb);
+    si neg ne 0 {
+        redde 0 - (mag sicut i64);
+    }
+    redde mag sicut i64;
+}
+
+functio st_write_u64(s: Scriptor, v: u64) -> mensura {
+    si v eq 0 {
+        redde s.scribe_octeto(48);
+    }
+    mutabilis digits: acies<u8, 24> = [0; 24];
+    mutabilis n: mensura = 0;
+    mutabilis rem: u64 = v;
+    dum rem gt 0 terminus 24 {
+        firma q: u64 = rem / 10;
+        firma d: u64 = rem - q * 10;
+        digits[n] = (48 + d) sicut u8;
+        n = n + 1;
+        rem = rem / 10;
+    }
+    mutabilis w: mensura = 0;
+    mutabilis i: mensura = n;
+    dum i gt 0 terminus 24 {
+        i = i - 1;
+        w = w + s.scribe_octeto(digits[i]);
+    }
+    redde w;
+}
+
+functio st_write_i64(s: Scriptor, v: i64) -> mensura {
+    si v lt 0 {
+        firma w0: mensura = s.scribe_octeto(45);
+        firma mag: u64 = (0 - v) sicut u64;
+        redde w0 + st_write_u64(s, mag);
+    }
+    redde st_write_u64(s, v sicut u64);
+}
+
+functio st_write_state_name(s: Scriptor, st_code: u8) -> mensura {
+    si st_code eq SUP_STATE_STARTING   { redde s.scribe("starting"); }
+    si st_code eq SUP_STATE_RUNNING    { redde s.scribe("running"); }
+    si st_code eq SUP_STATE_RESTARTING { redde s.scribe("restarting"); }
+    si st_code eq SUP_STATE_FAILED     { redde s.scribe("failed"); }
+    si st_code eq SUP_STATE_STOPPED    { redde s.scribe("stopped"); }
+    redde s.scribe("unknown");
+}
+
+functio st_write_fail_msg(s: Scriptor, fail_code: u32) -> mensura {
+    si fail_code eq SUP_FAIL_NONE          { redde s.scribe("none"); }
+    si fail_code eq SUP_FAIL_MAX_RESTARTS  { redde s.scribe("max restarts"); }
+    si fail_code eq SUP_FAIL_AFFINITY      { redde s.scribe("CPU affinity setup failed before exec"); }
+    si fail_code eq SUP_FAIL_SCHED_FIFO    { redde s.scribe("SCHED_FIFO setup failed before exec"); }
+    si fail_code eq SUP_FAIL_MEMLOCK_LIMIT { redde s.scribe("RLIMIT_MEMLOCK setup failed before exec"); }
+    si fail_code eq SUP_FAIL_MLOCKALL      { redde s.scribe("mlockall failed before exec"); }
+    si fail_code eq SUP_FAIL_EXEC          { redde s.scribe("child exec failed before startup completed"); }
+    redde s.scribe("unknown");
+}
+
+functio st_emit_actions(s: Scriptor, st: &mutabilis SupState, acts: &mutabilis SupActions) -> mensura {
+    mutabilis w: mensura = s.scribe("OK state=");
+    w = w + st_write_state_name(s, (*st).state);
+    w = w + s.scribe(" actions=[");
+    firma cnt: mensura = (*acts).count;
+    per i in 0..cnt {
+        si i gt 0 { w = w + s.scribe(","); }
+        firma k: u8 = (*acts).kind[i];
+        si k eq SUP_ACT_SPAWN {
+            w = w + s.scribe("SPAWN(core=");
+            w = w + st_write_i64(s, (*acts).rt_core[i]);
+            w = w + s.scribe(",prio=");
+            w = w + st_write_i64(s, (*acts).sched_fifo_prio[i]);
+            w = w + s.scribe(",mlock=");
+            w = w + st_write_u64(s, (*acts).mlock_all[i] sicut u64);
+            w = w + s.scribe(",gen=");
+            w = w + st_write_u64(s, (*acts).spec_gen[i] sicut u64);
+            w = w + s.scribe(")");
+        } aliter {
+            si k eq SUP_ACT_KILL {
+                w = w + s.scribe("KILL(pid=");
+                w = w + st_write_i64(s, (*acts).pid[i]);
+                si (*acts).sig[i] eq SUP_SIG_TERM {
+                    w = w + s.scribe(",SIGTERM)");
+                } aliter {
+                    si (*acts).sig[i] eq SUP_SIG_KILL {
+                        w = w + s.scribe(",SIGKILL)");
+                    } aliter {
+                        w = w + s.scribe(",SIG");
+                        w = w + st_write_u64(s, (*acts).sig[i] sicut u64);
+                        w = w + s.scribe(")");
+                    }
+                }
+            } aliter {
+                si k eq SUP_ACT_SCHEDULE_WAKEUP {
+                    w = w + s.scribe("WAKEUP(");
+                    w = w + st_write_u64(s, (*acts).wakeup_us[i]);
+                    w = w + s.scribe(")");
+                }
+            }
+        }
+    }
+    w = w + s.scribe("]
+");
+    redde w;
+}
+
+functio st_emit_reconfig(s: Scriptor, st: &mutabilis SupState, acts: &mutabilis SupActions, accepted: u8) -> mensura {
+    mutabilis w: mensura = s.scribe("OK accepted=");
+    w = w + st_write_u64(s, accepted sicut u64);
+    w = w + s.scribe(" state=");
+    w = w + st_write_state_name(s, (*st).state);
+    w = w + s.scribe(" actions=[");
+    firma cnt: mensura = (*acts).count;
+    per i in 0..cnt {
+        si i gt 0 { w = w + s.scribe(","); }
+        firma k: u8 = (*acts).kind[i];
+        si k eq SUP_ACT_KILL {
+            w = w + s.scribe("KILL(pid=");
+            w = w + st_write_i64(s, (*acts).pid[i]);
+            si (*acts).sig[i] eq SUP_SIG_TERM {
+                w = w + s.scribe(",SIGTERM)");
+            } aliter {
+                w = w + s.scribe(",SIGKILL)");
+            }
+        } aliter {
+            si k eq SUP_ACT_SCHEDULE_WAKEUP {
+                w = w + s.scribe("WAKEUP(");
+                w = w + st_write_u64(s, (*acts).wakeup_us[i]);
+                w = w + s.scribe(")");
+            }
+        }
+    }
+    w = w + s.scribe("]
+");
+    redde w;
+}
+
+functio st_emit_health(s: Scriptor, st: &mutabilis SupState, now_us: u64) -> mensura {
+    firma up: u64 = sup_get_uptime_us(st, now_us);
+    mutabilis w: mensura = s.scribe("OK status=");
+    w = w + st_write_state_name(s, (*st).state);
+    w = w + s.scribe(" pid=");
+    w = w + st_write_i64(s, (*st).pid);
+    w = w + s.scribe(" restarts=");
+    w = w + st_write_u64(s, (*st).restarts);
+    w = w + s.scribe(" uptime_us=");
+    w = w + st_write_u64(s, up);
+    w = w + s.scribe(" fail_code=");
+    w = w + st_write_u64(s, (*st).fail_code sicut u64);
+    w = w + s.scribe(" fail_msg=");
+    w = w + st_write_fail_msg(s, (*st).fail_code);
+    w = w + s.scribe(" backoff_ms=");
+    w = w + st_write_u64(s, (*st).backoff_ms);
+    w = w + s.scribe(" spec_gen=");
+    w = w + st_write_u64(s, (*st).spec_gen sicut u64);
+    w = w + s.scribe(" next_wakeup_us=");
+    w = w + st_write_u64(s, (*st).next_wakeup_us);
+    w = w + s.scribe_octeto(10);
+    redde w;
+}
+
+functio st_emit_argv(s: Scriptor, out: &mutabilis ArgvOut) -> mensura {
+    mutabilis w: mensura = s.scribe("OK argc=");
+    w = w + st_write_u64(s, (*out).argc sicut u64);
+    w = w + s.scribe(" argv=[");
+    firma argc: mensura = (*out).argc;
+    per i in 0..argc {
+        si i gt 0 { w = w + s.scribe(", "); }
+        firma off: mensura = ((*out).arg_off[i]) sicut mensura;
+        firma len: mensura = ((*out).arg_len[i]) sicut mensura;
+        per j in 0..len {
+            w = w + s.scribe_octeto((*out).buf[off + j]);
+        }
+    }
+    w = w + s.scribe("]
+");
+    redde w;
+}
+
+publica functio initium(m: Mundus) -> u8 {
+    firma a = m.ambitus();
+    sub ambitus = a;
+    firma l = Lector.ab_introitu(a);
+    firma s = Scriptor.ad_exitum(a);
+
+    mutabilis st: SupState = SupState {
+        rt_core: 4,
+        has_affinity: 1,
+        sched_fifo_prio: 80,
+        has_sched_fifo: 1,
+        mlock_all: 1,
+        restart_base_ms: 100,
+        restart_max_ms: 30000,
+        shutdown_ms: 5000,
+        max_restarts: -1,
+        hb_timeout_us: 500000,
+        spec_gen: 1,
+        state: SUP_STATE_STOPPED,
+        pid: 0,
+        restarts: 0,
+        backoff_ms: 100,
+        start_us: 0,
+        total_up_us: 0,
+        last_hb_us: 0,
+        last_stale_us: 0,
+        restart_at_us: 0,
+        next_wakeup_us: 0,
+        kill_phase: SUP_KILL_NONE,
+        kill_reason: SUP_REASON_NONE,
+        kill_deadline_us: 0,
+        shutting_down: 0,
+        reconfig_pending: 0,
+        fail_code: SUP_FAIL_NONE
+    };
+
+    mutabilis acts: SupActions = SupActions {
+        count: 0,
+        kind: [0; 8],
+        pid: [0; 8],
+        sig: [0; 8],
+        wakeup_us: [0; 8],
+        rt_core: [0; 8],
+        sched_fifo_prio: [0; 8],
+        mlock_all: [0; 8],
+        spec_gen: [0; 8]
+    };
+
+    mutabilis aspec: ArgvSpec = ArgvSpec {
+        rt_core: 4,
+        bin_path: [0; 512],
+        bin_len: 0,
+        slot_paths: [0; 8192],
+        slot_len: [0; 16],
+        slot_loaded: [0; 16],
+        slot_synth: [0; 16]
+    };
+
+    mutabilis aout: ArgvOut = ArgvOut {
+        buf: [0; 12288],
+        buf_len: 0,
+        arg_off: [0; 64],
+        arg_len: [0; 64],
+        argc: 0,
+        overflow: 0
+    };
+
+    mutabilis lb: LineBuf = LineBuf {
+        buf: [0; 1024],
+        len: 0,
+        pos: 0
+    };
+
+    mutabilis loop_on: u8 = 1;
+    dum loop_on eq 1 terminus 65536 {
+        firma cmd_raw: u16 = l.lege_octeto();
+        si cmd_raw ge 256 { rumpe; }
+        firma cmd: u8 = cmd_raw sicut u8;
+        si cmd eq 10 { perge; }
+
+        // Read rest of line into lb.buf
+        mutabilis len: mensura = 0;
+        dum loop_on eq 1 terminus 1024 {
+            firma ch: u16 = l.lege_octeto();
+            si ch ge 256 { rumpe; }
+            si ch eq 10 { rumpe; }
+            si len lt ST_MAX_LINE {
+                lb.buf[len] = ch sicut u8;
+                len = len + 1;
+            }
+        }
+        lb.len = len;
+        lb.pos = 0;
+
+        // D: init defaults
+        si cmd eq 68 {
+            firma _i0 = sup_init_rt_defaults(st);
+            firma _i1 = argv_spec_init(aspec, SUP_DEFAULT_RT_CORE);
+            firma _w = s.scribe("OK
+");
+            perge;
+        }
+        // I: custom init
+        si cmd eq 73 {
+            firma core: i64 = st_parse_i64(lb);
+            firma prio: i64 = st_parse_i64(lb);
+            firma mlock: u8 = (st_parse_u64(lb)) sicut u8;
+            firma base_ms: u64 = st_parse_u64(lb);
+            firma max_ms: u64 = st_parse_u64(lb);
+            firma shut_ms: u64 = st_parse_u64(lb);
+            firma max_r: i64 = st_parse_i64(lb);
+            firma hb_ms: u64 = st_parse_u64(lb);
+            firma _i0 = sup_init_rt_defaults(st);
+            firma _i1 = sup_set_rt_params(st, core, prio, mlock, hb_ms);
+            firma _i2 = sup_set_policy(st, base_ms, max_ms, shut_ms, max_r);
+            firma _i3 = argv_spec_init(aspec, core);
+            firma _w = s.scribe("OK
+");
+            perge;
+        }
+        // B <path>: set binary path
+        si cmd eq 66 {
+            firma _s = st_skip_ws(lb);
+            firma _c = argv_spec_bin_clear(aspec);
+            dum lb.pos lt lb.len terminus 1024 {
+                firma ch: u8 = lb.buf[lb.pos];
+                firma _p = argv_spec_bin_push(aspec, ch);
+                lb.pos = lb.pos + 1;
+            }
+            firma _w = s.scribe("OK
+");
+            perge;
+        }
+        // L <slot> <is_synth> <path>: load slot
+        si cmd eq 76 {
+            firma slot: mensura = (st_parse_u64(lb)) sicut mensura;
+            firma is_synth: u8 = (st_parse_u64(lb)) sicut u8;
+            firma _s = st_skip_ws(lb);
+            firma _b = argv_spec_slot_begin(aspec, slot, is_synth);
+            dum lb.pos lt lb.len terminus 1024 {
+                firma ch: u8 = lb.buf[lb.pos];
+                firma _p = argv_spec_slot_push(aspec, slot, ch);
+                lb.pos = lb.pos + 1;
+            }
+            firma _w = s.scribe("OK
+");
+            perge;
+        }
+        // U <slot>: unload slot
+        si cmd eq 85 {
+            firma slot: mensura = (st_parse_u64(lb)) sicut mensura;
+            firma _u = argv_spec_slot_unload(aspec, slot);
+            firma _w = s.scribe("OK
+");
+            perge;
+        }
+        // A: build & print argv
+        si cmd eq 65 {
+            firma ok: u8 = argv_build(aspec, aout);
+            si ok eq 0 {
+                firma _w = s.scribe("ERR overflow
+");
+            } aliter {
+                firma _w = st_emit_argv(s, aout);
+            }
+            perge;
+        }
+        // S <now_us>: sup_start
+        si cmd eq 83 {
+            firma now_us: u64 = st_parse_u64(lb);
+            firma _r = sup_start(st, acts, now_us);
+            firma _w = st_emit_actions(s, st, acts);
+            perge;
+        }
+        // C <pid> <now_us>: sup_on_launched
+        si cmd eq 67 {
+            firma pid: i64 = st_parse_i64(lb);
+            firma now_us: u64 = st_parse_u64(lb);
+            firma _r = sup_on_launched(st, acts, pid, now_us);
+            firma _w = st_emit_actions(s, st, acts);
+            perge;
+        }
+        // F <code> <now_us>: sup_on_launch_failed
+        si cmd eq 70 {
+            firma code: i64 = st_parse_i64(lb);
+            firma now_us: u64 = st_parse_u64(lb);
+            firma _r = sup_on_launch_failed(st, acts, code, now_us);
+            firma _w = st_emit_actions(s, st, acts);
+            perge;
+        }
+        // P <ts_us>: sup_on_heartbeat
+        si cmd eq 80 {
+            firma ts_us: u64 = st_parse_u64(lb);
+            firma _r = sup_on_heartbeat(st, ts_us);
+            firma _w = s.scribe("OK
+");
+            perge;
+        }
+        // T <now_us>: sup_on_tick
+        si cmd eq 84 {
+            firma now_us: u64 = st_parse_u64(lb);
+            firma _r = sup_on_tick(st, acts, now_us);
+            firma _w = st_emit_actions(s, st, acts);
+            perge;
+        }
+        // E <pid> <exit_code> <term_sig> <now_us>: sup_on_child_exited
+        si cmd eq 69 {
+            firma pid: i64 = st_parse_i64(lb);
+            firma exit_code: i64 = st_parse_i64(lb);
+            firma term_sig: i64 = st_parse_i64(lb);
+            firma now_us: u64 = st_parse_u64(lb);
+            firma _r = sup_on_child_exited(st, acts, pid, exit_code, term_sig, now_us);
+            firma _w = st_emit_actions(s, st, acts);
+            perge;
+        }
+        // R <core> <prio> <mlock> <hb_ms> <now_us>: sup_on_reconfigure
+        si cmd eq 82 {
+            firma core: i64 = st_parse_i64(lb);
+            firma prio: i64 = st_parse_i64(lb);
+            firma mlock: u8 = (st_parse_u64(lb)) sicut u8;
+            firma hb_ms: u64 = st_parse_u64(lb);
+            firma now_us: u64 = st_parse_u64(lb);
+            firma can: u8 = sup_can_reconfigure(st);
+            si can ne 0 {
+                firma old_shut: u64 = st.shutdown_ms;
+                firma _u0 = sup_set_rt_params(st, core, prio, mlock, hb_ms);
+                firma _u1 = argv_spec_set_core(aspec, core);
+                firma acc: u8 = sup_on_reconfigure(st, acts, old_shut, now_us);
+                firma _w = st_emit_reconfig(s, st, acts, acc);
+            } aliter {
+                firma _cl = sup_actions_clear(acts);
+                firma _w = st_emit_reconfig(s, st, acts, 0);
+            }
+            perge;
+        }
+        // X <now_us>: sup_on_shutdown
+        si cmd eq 88 {
+            firma now_us: u64 = st_parse_u64(lb);
+            firma _r = sup_on_shutdown(st, acts, now_us);
+            firma _w = st_emit_actions(s, st, acts);
+            perge;
+        }
+        // H <now_us>: health query
+        si cmd eq 72 {
+            firma now_us: u64 = st_parse_u64(lb);
+            firma _w = st_emit_health(s, st, now_us);
+            perge;
+        }
+
+        firma _u = s.scribe("ERR unknown command
+");
+    }
+
+    redde 0;
+}

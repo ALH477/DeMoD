@@ -1,0 +1,630 @@
+// audio-stack/orchestrator-exsc/src/supervisor.exsc
+// Pure Exsecutor supervisor state machine for demod-orchestrator.
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Design:
+//   - Pure state machine with zero syscalls and zero heap allocation.
+//   - Time is passed in explicitly (now_us: u64, monotonic microseconds), so all
+//     transitions and timers are 100% deterministic under test.
+//   - Host events feed in (sup_start, sup_on_launched, sup_on_launch_failed,
+//     sup_on_heartbeat, sup_on_tick, sup_on_child_exited, sup_on_reconfigure,
+//     sup_on_shutdown); host actions come out in SupActions (SPAWN, KILL,
+//     SCHEDULE_WAKEUP).
+//   - Matches Haskell Supervisor.hs / ProcessTree.hs policy, with three
+//     deliberate, documented fixes:
+//       1. Reconfigure resets backoff_ms to restart_base_ms alongside restarts=0.
+//       2. Launch-failure race eliminated: state stays Starting until the host
+//          confirms exec via sup_on_launched (e.g. O_CLOEXEC pipe EOF).
+//       3. Live uptime_us while Running: total_up_us + (now_us - start_us).
+//   - Every function takes at most 6 parameters (fasmg ABI limit).
+
+// Child states (matching Control.hs childStatusText)
+firma SUP_STATE_STARTING: u8   = 0;
+firma SUP_STATE_RUNNING: u8    = 1;
+firma SUP_STATE_RESTARTING: u8 = 2;
+firma SUP_STATE_FAILED: u8     = 3;
+firma SUP_STATE_STOPPED: u8    = 4;
+
+// Kill phases while a child is being stopped
+firma SUP_KILL_NONE: u8         = 0;
+firma SUP_KILL_SIGTERM_SENT: u8 = 1;
+firma SUP_KILL_SIGKILL_SENT: u8 = 2;
+
+// Kill reasons
+firma SUP_REASON_NONE: u8        = 0;
+firma SUP_REASON_SHUTDOWN: u8    = 1;
+firma SUP_REASON_HEARTBEAT: u8   = 2;
+firma SUP_REASON_RECONFIGURE: u8 = 3;
+
+// Signals emitted in SUP_ACT_KILL
+firma SUP_SIG_TERM: u8 = 15;
+firma SUP_SIG_KILL: u8 = 9;
+
+// Host action kinds
+firma SUP_ACT_NONE: u8            = 0;
+firma SUP_ACT_SPAWN: u8           = 1;
+firma SUP_ACT_KILL: u8            = 2;
+firma SUP_ACT_SCHEDULE_WAKEUP: u8 = 3;
+
+// Terminal failure codes (Supervisor.hs:301-318)
+firma SUP_FAIL_NONE: u32          = 0;
+firma SUP_FAIL_MAX_RESTARTS: u32  = 1;
+firma SUP_FAIL_AFFINITY: u32      = 200;
+firma SUP_FAIL_SCHED_FIFO: u32    = 201;
+firma SUP_FAIL_MEMLOCK_LIMIT: u32 = 202;
+firma SUP_FAIL_MLOCKALL: u32      = 203;
+firma SUP_FAIL_EXEC: u32          = 204;
+
+// Policy constants (Supervisor.hs, ProcessTree.hs)
+firma SUP_MONITOR_CADENCE_US: u64    = 50000;
+firma SUP_BACKOFF_RESET_UP_US: u64   = 10000000;
+firma SUP_DEFAULT_RT_CORE: i64       = 4;
+firma SUP_DEFAULT_RT_PRIO: i64       = 80;
+firma SUP_DEFAULT_RESTART_BASE: u64  = 100;
+firma SUP_DEFAULT_RESTART_MAX: u64   = 30000;
+firma SUP_DEFAULT_SHUTDOWN_MS: u64   = 5000;
+firma SUP_DEFAULT_HEARTBEAT_MS: u64  = 500;
+
+firma SUP_MAX_ACTIONS: mensura = 8;
+
+structura SupActions {
+    count: mensura
+    kind: acies<u8, 8>
+    pid: acies<i64, 8>
+    sig: acies<u8, 8>
+    wakeup_us: acies<u64, 8>
+    rt_core: acies<i64, 8>
+    sched_fifo_prio: acies<i64, 8>
+    mlock_all: acies<u8, 8>
+    spec_gen: acies<u32, 8>
+}
+
+structura SupState {
+    // Active child specification
+    rt_core: i64
+    has_affinity: u8
+    sched_fifo_prio: i64
+    has_sched_fifo: u8
+    mlock_all: u8
+    restart_base_ms: u64
+    restart_max_ms: u64
+    shutdown_ms: u64
+    max_restarts: i64
+    hb_timeout_us: u64
+    spec_gen: u32
+
+    // Runtime state
+    state: u8
+    pid: i64
+    restarts: u64
+    backoff_ms: u64
+    start_us: u64
+    total_up_us: u64
+    last_hb_us: u64
+    last_stale_us: u64
+    restart_at_us: u64
+    next_wakeup_us: u64
+
+    // Kill / lifecycle bookkeeping
+    kill_phase: u8
+    kill_reason: u8
+    kill_deadline_us: u64
+    shutting_down: u8
+    reconfig_pending: u8
+    fail_code: u32
+}
+
+// ============================================================================
+// Action queue helpers
+// ============================================================================
+
+functio sup_actions_clear(acts: &mutabilis SupActions) -> u8 {
+    (*acts).count = 0;
+    redde 1;
+}
+
+functio sup_emit_spawn(st: &mutabilis SupState, acts: &mutabilis SupActions) -> u8 {
+    firma idx: mensura = (*acts).count;
+    si idx ge SUP_MAX_ACTIONS { redde 0; }
+    firma core: i64 = (*st).rt_core;
+    firma prio: i64 = (*st).sched_fifo_prio;
+    firma mlock: u8 = (*st).mlock_all;
+    firma gen: u32 = (*st).spec_gen;
+    (*acts).kind[idx] = SUP_ACT_SPAWN;
+    (*acts).pid[idx] = 0;
+    (*acts).sig[idx] = 0;
+    (*acts).wakeup_us[idx] = 0;
+    (*acts).rt_core[idx] = core;
+    (*acts).sched_fifo_prio[idx] = prio;
+    (*acts).mlock_all[idx] = mlock;
+    (*acts).spec_gen[idx] = gen;
+    (*acts).count = idx + 1;
+    redde 1;
+}
+
+functio sup_emit_kill(acts: &mutabilis SupActions, pid: i64, sig: u8) -> u8 {
+    firma idx: mensura = (*acts).count;
+    si idx ge SUP_MAX_ACTIONS { redde 0; }
+    (*acts).kind[idx] = SUP_ACT_KILL;
+    (*acts).pid[idx] = pid;
+    (*acts).sig[idx] = sig;
+    (*acts).wakeup_us[idx] = 0;
+    (*acts).rt_core[idx] = 0;
+    (*acts).sched_fifo_prio[idx] = 0;
+    (*acts).mlock_all[idx] = 0;
+    (*acts).spec_gen[idx] = 0;
+    (*acts).count = idx + 1;
+    redde 1;
+}
+
+functio sup_emit_wakeup(st: &mutabilis SupState, acts: &mutabilis SupActions, wakeup_us: u64) -> u8 {
+    (*st).next_wakeup_us = wakeup_us;
+    firma idx: mensura = (*acts).count;
+    si idx ge SUP_MAX_ACTIONS { redde 0; }
+    (*acts).kind[idx] = SUP_ACT_SCHEDULE_WAKEUP;
+    (*acts).pid[idx] = 0;
+    (*acts).sig[idx] = 0;
+    (*acts).wakeup_us[idx] = wakeup_us;
+    (*acts).rt_core[idx] = 0;
+    (*acts).sched_fifo_prio[idx] = 0;
+    (*acts).mlock_all[idx] = 0;
+    (*acts).spec_gen[idx] = 0;
+    (*acts).count = idx + 1;
+    redde 1;
+}
+
+// ============================================================================
+// Initialization & specification configuration
+// ============================================================================
+
+functio sup_init_rt_defaults(st: &mutabilis SupState) -> u8 {
+    (*st).rt_core = SUP_DEFAULT_RT_CORE;
+    (*st).has_affinity = 1;
+    (*st).sched_fifo_prio = SUP_DEFAULT_RT_PRIO;
+    (*st).has_sched_fifo = 1;
+    (*st).mlock_all = 1;
+    (*st).restart_base_ms = SUP_DEFAULT_RESTART_BASE;
+    (*st).restart_max_ms = SUP_DEFAULT_RESTART_MAX;
+    (*st).shutdown_ms = SUP_DEFAULT_SHUTDOWN_MS;
+    (*st).max_restarts = -1;
+    (*st).hb_timeout_us = SUP_DEFAULT_HEARTBEAT_MS * 1000;
+    (*st).spec_gen = 1;
+
+    (*st).state = SUP_STATE_STOPPED;
+    (*st).pid = 0;
+    (*st).restarts = 0;
+    (*st).backoff_ms = SUP_DEFAULT_RESTART_BASE;
+    (*st).start_us = 0;
+    (*st).total_up_us = 0;
+    (*st).last_hb_us = 0;
+    (*st).last_stale_us = 0;
+    (*st).restart_at_us = 0;
+    (*st).next_wakeup_us = 0;
+
+    (*st).kill_phase = SUP_KILL_NONE;
+    (*st).kill_reason = SUP_REASON_NONE;
+    (*st).kill_deadline_us = 0;
+    (*st).shutting_down = 0;
+    (*st).reconfig_pending = 0;
+    (*st).fail_code = SUP_FAIL_NONE;
+    redde 1;
+}
+
+functio sup_set_rt_params(st: &mutabilis SupState, rt_core: i64, prio: i64, mlock: u8, hb_ms: u64) -> u8 {
+    (*st).rt_core = rt_core;
+    (*st).has_affinity = 1;
+    (*st).sched_fifo_prio = prio;
+    si prio gt 0 {
+        (*st).has_sched_fifo = 1;
+    } aliter {
+        (*st).has_sched_fifo = 0;
+    }
+    (*st).mlock_all = mlock;
+    (*st).hb_timeout_us = hb_ms * 1000;
+    redde 1;
+}
+
+functio sup_set_policy(st: &mutabilis SupState, base_ms: u64, max_ms: u64, shutdown_ms: u64, max_restarts: i64) -> u8 {
+    (*st).restart_base_ms = base_ms;
+    (*st).restart_max_ms = max_ms;
+    (*st).shutdown_ms = shutdown_ms;
+    (*st).max_restarts = max_restarts;
+    (*st).backoff_ms = base_ms;
+    redde 1;
+}
+
+// ============================================================================
+// Internal helpers
+// ============================================================================
+
+functio sup_begin_graceful_kill(
+    st: &mutabilis SupState,
+    acts: &mutabilis SupActions,
+    reason: u8,
+    now_us: u64,
+    timeout_ms: u64
+) -> u8 {
+    firma pid: i64 = (*st).pid;
+    firma deadline: u64 = now_us + timeout_ms * 1000;
+    (*st).kill_phase = SUP_KILL_SIGTERM_SENT;
+    (*st).kill_reason = reason;
+    (*st).kill_deadline_us = deadline;
+    firma _k = sup_emit_kill(acts, pid, SUP_SIG_TERM);
+    firma _w = sup_emit_wakeup(st, acts, deadline);
+    redde 1;
+}
+
+functio sup_compute_next_backoff(st: &mutabilis SupState, run_uptime_us: u64) -> u64 {
+    firma base: u64 = (*st).restart_base_ms;
+    firma cap: u64 = (*st).restart_max_ms;
+    si run_uptime_us gt SUP_BACKOFF_RESET_UP_US {
+        redde base;
+    }
+    firma cur: u64 = (*st).backoff_ms;
+    // Guard against overflow when doubling cur.
+    si cur ge cap {
+        redde cap;
+    }
+    firma half_cap: u64 = cap / 2;
+    si cur gt half_cap {
+        redde cap;
+    }
+    firma doubled: u64 = cur * 2;
+    si doubled gt cap {
+        redde cap;
+    }
+    redde doubled;
+}
+
+functio sup_is_terminal_launch_code(exit_code: i64, term_sig: i64) -> u8 {
+    si term_sig ne 0 { redde 0; }
+    si exit_code ge 200 et exit_code le 204 { redde 1; }
+    redde 0;
+}
+
+functio sup_schedule_restart_or_fail(
+    st: &mutabilis SupState,
+    acts: &mutabilis SupActions,
+    run_uptime_us: u64,
+    now_us: u64
+) -> u8 {
+    firma max_r: i64 = (*st).max_restarts;
+    firma cur_r: u64 = (*st).restarts;
+    mutabilis can_restart: u8 = 0;
+    si max_r lt 0 {
+        can_restart = 1;
+    } aliter {
+        si cur_r lt (max_r sicut u64) {
+            can_restart = 1;
+        }
+    }
+
+    si can_restart ne 0 {
+        firma new_count: u64 = cur_r + 1;
+        firma next_delay_ms: u64 = sup_compute_next_backoff(st, run_uptime_us);
+        firma wake_at: u64 = now_us + next_delay_ms * 1000;
+        (*st).restarts = new_count;
+        (*st).backoff_ms = next_delay_ms;
+        (*st).state = SUP_STATE_RESTARTING;
+        (*st).restart_at_us = wake_at;
+        (*st).fail_code = SUP_FAIL_NONE;
+        firma _w = sup_emit_wakeup(st, acts, wake_at);
+        redde 1;
+    }
+
+    (*st).state = SUP_STATE_FAILED;
+    (*st).fail_code = SUP_FAIL_MAX_RESTARTS;
+    (*st).restart_at_us = 0;
+    firma _w2 = sup_emit_wakeup(st, acts, 0);
+    redde 1;
+}
+
+// ============================================================================
+// Public event handlers
+// ============================================================================
+
+functio sup_start(st: &mutabilis SupState, acts: &mutabilis SupActions, now_us: u64) -> u8 {
+    firma _c = sup_actions_clear(acts);
+    firma _unused_now: u64 = now_us;
+    (*st).shutting_down = 0;
+    (*st).reconfig_pending = 0;
+    (*st).restarts = 0;
+    (*st).backoff_ms = (*st).restart_base_ms;
+    (*st).fail_code = SUP_FAIL_NONE;
+    (*st).pid = 0;
+    (*st).kill_phase = SUP_KILL_NONE;
+    (*st).kill_reason = SUP_REASON_NONE;
+    (*st).restart_at_us = 0;
+    (*st).state = SUP_STATE_STARTING;
+    (*st).next_wakeup_us = 0;
+    firma _s = sup_emit_spawn(st, acts);
+    redde 1;
+}
+
+functio sup_on_launched(st: &mutabilis SupState, acts: &mutabilis SupActions, pid: i64, now_us: u64) -> u8 {
+    firma _c = sup_actions_clear(acts);
+    si (*st).state ne SUP_STATE_STARTING { redde 0; }
+
+    (*st).state = SUP_STATE_RUNNING;
+    (*st).pid = pid;
+    (*st).start_us = now_us;
+    (*st).kill_phase = SUP_KILL_NONE;
+    (*st).kill_reason = SUP_REASON_NONE;
+    (*st).fail_code = SUP_FAIL_NONE;
+
+    // If shutdown was requested while Starting, immediately begin graceful kill.
+    si (*st).shutting_down ne 0 {
+        firma tmo: u64 = (*st).shutdown_ms;
+        firma _k = sup_begin_graceful_kill(st, acts, SUP_REASON_SHUTDOWN, now_us, tmo);
+        redde 1;
+    }
+
+    // If reconfigure arrived while Starting, kill this stale launch to respawn with new spec.
+    si (*st).reconfig_pending ne 0 {
+        (*st).reconfig_pending = 0;
+        firma tmo2: u64 = (*st).shutdown_ms;
+        firma _k2 = sup_begin_graceful_kill(st, acts, SUP_REASON_RECONFIGURE, now_us, tmo2);
+        redde 1;
+    }
+
+    firma _w = sup_emit_wakeup(st, acts, now_us + SUP_MONITOR_CADENCE_US);
+    redde 1;
+}
+
+functio sup_on_launch_failed(st: &mutabilis SupState, acts: &mutabilis SupActions, code: i64, now_us: u64) -> u8 {
+    firma _c = sup_actions_clear(acts);
+    firma _unused_now: u64 = now_us;
+    si (*st).state ne SUP_STATE_STARTING { redde 0; }
+
+    (*st).pid = 0;
+    (*st).reconfig_pending = 0;
+    (*st).kill_phase = SUP_KILL_NONE;
+    (*st).kill_reason = SUP_REASON_NONE;
+
+    si (*st).shutting_down ne 0 {
+        (*st).state = SUP_STATE_STOPPED;
+        (*st).fail_code = SUP_FAIL_NONE;
+        firma _w0 = sup_emit_wakeup(st, acts, 0);
+        redde 1;
+    }
+
+    (*st).state = SUP_STATE_FAILED;
+    si code ge 200 et code le 204 {
+        (*st).fail_code = code sicut u32;
+    } aliter {
+        (*st).fail_code = SUP_FAIL_EXEC;
+    }
+    firma _w = sup_emit_wakeup(st, acts, 0);
+    redde 1;
+}
+
+functio sup_on_heartbeat(st: &mutabilis SupState, ts_us: u64) -> u8 {
+    (*st).last_hb_us = ts_us;
+    redde 1;
+}
+
+functio sup_on_tick(st: &mutabilis SupState, acts: &mutabilis SupActions, now_us: u64) -> u8 {
+    firma _c = sup_actions_clear(acts);
+    firma cur_state: u8 = (*st).state;
+
+    si cur_state eq SUP_STATE_RUNNING {
+        firma kphase: u8 = (*st).kill_phase;
+        si kphase eq SUP_KILL_SIGTERM_SENT {
+            firma deadline: u64 = (*st).kill_deadline_us;
+            si now_us ge deadline {
+                firma pid: i64 = (*st).pid;
+                (*st).kill_phase = SUP_KILL_SIGKILL_SENT;
+                firma _k = sup_emit_kill(acts, pid, SUP_SIG_KILL);
+                firma _w = sup_emit_wakeup(st, acts, 0);
+            }
+            redde 1;
+        }
+        si kphase eq SUP_KILL_SIGKILL_SENT {
+            redde 1;
+        }
+
+        // Normal Running state: check heartbeat timeout if enabled and ready.
+        firma hb_to: u64 = (*st).hb_timeout_us;
+        firma last_hb: u64 = (*st).last_hb_us;
+        firma start: u64 = (*st).start_us;
+        si hb_to gt 0 et last_hb ne 0 et last_hb ge start et now_us gt last_hb {
+            firma stale: u64 = now_us - last_hb;
+            si stale gt hb_to {
+                (*st).last_stale_us = stale;
+                firma tmo: u64 = (*st).shutdown_ms;
+                firma _kh = sup_begin_graceful_kill(st, acts, SUP_REASON_HEARTBEAT, now_us, tmo);
+                redde 1;
+            }
+        }
+
+        firma _wm = sup_emit_wakeup(st, acts, now_us + SUP_MONITOR_CADENCE_US);
+        redde 1;
+    }
+
+    si cur_state eq SUP_STATE_RESTARTING {
+        si (*st).shutting_down ne 0 {
+            (*st).state = SUP_STATE_STOPPED;
+            (*st).restart_at_us = 0;
+            firma _ws = sup_emit_wakeup(st, acts, 0);
+            redde 1;
+        }
+        firma wake_at: u64 = (*st).restart_at_us;
+        si now_us ge wake_at {
+            (*st).state = SUP_STATE_STARTING;
+            (*st).restart_at_us = 0;
+            (*st).reconfig_pending = 0;
+            (*st).next_wakeup_us = 0;
+            firma _sp = sup_emit_spawn(st, acts);
+        }
+        redde 1;
+    }
+
+    redde 1;
+}
+
+functio sup_on_child_exited(
+    st: &mutabilis SupState,
+    acts: &mutabilis SupActions,
+    pid: i64,
+    exit_code: i64,
+    term_sig: i64,
+    now_us: u64
+) -> u8 {
+    firma _c = sup_actions_clear(acts);
+    firma cur_state: u8 = (*st).state;
+
+    si cur_state eq SUP_STATE_STARTING {
+        (*st).pid = 0;
+        (*st).reconfig_pending = 0;
+        (*st).kill_phase = SUP_KILL_NONE;
+        (*st).kill_reason = SUP_REASON_NONE;
+        si (*st).shutting_down ne 0 {
+            (*st).state = SUP_STATE_STOPPED;
+            firma _w0 = sup_emit_wakeup(st, acts, 0);
+            redde 1;
+        }
+        firma is_term0: u8 = sup_is_terminal_launch_code(exit_code, term_sig);
+        si is_term0 ne 0 {
+            (*st).state = SUP_STATE_FAILED;
+            (*st).fail_code = exit_code sicut u32;
+            firma _wf0 = sup_emit_wakeup(st, acts, 0);
+            redde 1;
+        }
+        firma _sr0 = sup_schedule_restart_or_fail(st, acts, 0, now_us);
+        redde 1;
+    }
+
+    si cur_state ne SUP_STATE_RUNNING { redde 0; }
+    si pid ne (*st).pid { redde 0; }
+
+    // Account uptime for this run.
+    mutabilis run_up: u64 = 0;
+    firma start: u64 = (*st).start_us;
+    si now_us ge start {
+        run_up = now_us - start;
+    }
+    (*st).total_up_us = (*st).total_up_us + run_up;
+
+    firma prev_reason: u8 = (*st).kill_reason;
+    (*st).pid = 0;
+    (*st).kill_phase = SUP_KILL_NONE;
+    (*st).kill_reason = SUP_REASON_NONE;
+    (*st).kill_deadline_us = 0;
+
+    si (*st).shutting_down ne 0 vel prev_reason eq SUP_REASON_SHUTDOWN {
+        (*st).state = SUP_STATE_STOPPED;
+        (*st).restart_at_us = 0;
+        firma _w1 = sup_emit_wakeup(st, acts, 0);
+        redde 1;
+    }
+
+    firma is_term: u8 = sup_is_terminal_launch_code(exit_code, term_sig);
+    si prev_reason eq SUP_REASON_NONE et is_term ne 0 {
+        (*st).state = SUP_STATE_FAILED;
+        (*st).fail_code = exit_code sicut u32;
+        (*st).restart_at_us = 0;
+        firma _wf = sup_emit_wakeup(st, acts, 0);
+        redde 1;
+    }
+
+    firma _sr = sup_schedule_restart_or_fail(st, acts, run_up, now_us);
+    redde 1;
+}
+
+// Reconfigure child spec (rt_core, prio, mlock, hb_ms are already updated via
+// sup_set_rt_params or passed before calling sup_on_reconfigure).
+// Returns 1 if accepted (Running/Starting/Restarting and not shutting down),
+// 0 if refused (Failed/Stopped/shutting down).
+//
+// Deliberate divergence from Haskell: resets BOTH restarts=0 AND
+// backoff_ms=restart_base_ms so repeated reconfigures do not keep doubling
+// the restart delay (Haskell: 200 -> 400 -> 800 -> 1600ms while logging #1).
+functio sup_can_reconfigure(st: &mutabilis SupState) -> u8 {
+    si (*st).shutting_down ne 0 { redde 0; }
+    firma cur_state: u8 = (*st).state;
+    si cur_state eq SUP_STATE_FAILED vel cur_state eq SUP_STATE_STOPPED {
+        redde 0;
+    }
+    redde 1;
+}
+
+functio sup_on_reconfigure(
+    st: &mutabilis SupState,
+    acts: &mutabilis SupActions,
+    old_shutdown_ms: u64,
+    now_us: u64
+) -> u8 {
+    firma _c = sup_actions_clear(acts);
+    si (*st).shutting_down ne 0 { redde 0; }
+    firma cur_state: u8 = (*st).state;
+
+    si cur_state eq SUP_STATE_FAILED vel cur_state eq SUP_STATE_STOPPED {
+        redde 0;
+    }
+
+    (*st).spec_gen = (*st).spec_gen + 1;
+    (*st).restarts = 0;
+    (*st).backoff_ms = (*st).restart_base_ms;
+
+    si cur_state eq SUP_STATE_RUNNING {
+        si (*st).kill_phase eq SUP_KILL_NONE {
+            firma _k = sup_begin_graceful_kill(st, acts, SUP_REASON_RECONFIGURE, now_us, old_shutdown_ms);
+        }
+        redde 1;
+    }
+
+    si cur_state eq SUP_STATE_STARTING {
+        (*st).reconfig_pending = 1;
+        redde 1;
+    }
+
+    // SUP_STATE_RESTARTING: next spawn will automatically use the updated spec.
+    redde 1;
+}
+
+functio sup_on_shutdown(st: &mutabilis SupState, acts: &mutabilis SupActions, now_us: u64) -> u8 {
+    firma _c = sup_actions_clear(acts);
+    (*st).shutting_down = 1;
+    firma cur_state: u8 = (*st).state;
+
+    si cur_state eq SUP_STATE_RUNNING {
+        firma kphase: u8 = (*st).kill_phase;
+        si kphase eq SUP_KILL_NONE {
+            firma tmo: u64 = (*st).shutdown_ms;
+            firma _k = sup_begin_graceful_kill(st, acts, SUP_REASON_SHUTDOWN, now_us, tmo);
+        } aliter {
+            (*st).kill_reason = SUP_REASON_SHUTDOWN;
+        }
+        redde 1;
+    }
+
+    si cur_state eq SUP_STATE_RESTARTING {
+        (*st).state = SUP_STATE_STOPPED;
+        (*st).restart_at_us = 0;
+        firma _w = sup_emit_wakeup(st, acts, 0);
+        redde 1;
+    }
+
+    // SUP_STATE_STARTING: stays Starting with shutting_down=1 until launched/failed.
+    // SUP_STATE_FAILED / SUP_STATE_STOPPED: terminal, nothing to kill.
+    redde 1;
+}
+
+// ============================================================================
+// Health / status query helpers
+// ============================================================================
+
+// Deliberate divergence from Haskell: reports live uptime while Running
+// (total_up_us + (now_us - start_us)) rather than 0 until the first exit.
+functio sup_get_uptime_us(st: &mutabilis SupState, now_us: u64) -> u64 {
+    firma base: u64 = (*st).total_up_us;
+    si (*st).state eq SUP_STATE_RUNNING {
+        firma start: u64 = (*st).start_us;
+        si now_us ge start {
+            redde base + (now_us - start);
+        }
+    }
+    redde base;
+}
