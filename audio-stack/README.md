@@ -5,9 +5,12 @@ The real-time audio backend that the DeMoD UI framework can drive. Two programs:
 - **`rt-audio/`** — **demod-rt**, a deterministic C real-time audio engine (JACK
   client). Loads Faust-compiled `.so` effects at runtime, owns the shared-memory
   param/meter buses, and runs a bounded audio callback. CMake target `demod-rt`.
-- **`orchestrator/`** — **demod-orchestrator**, a Haskell control daemon. It forks
-  and supervises `demod-rt` (real `SCHED_FIFO`/`mlock`), speaks a JSON-lines control
-  socket (`/run/demod/control.sock`), and reads the param bus. Cabal package
+- **`orchestrator-exsc/`** — **demod-orchestrator** (default), an Exsecutor + C11
+  control daemon. It forks and supervises `demod-rt` (real `SCHED_FIFO`/`mlock`),
+  speaks a JSON-lines control socket (`/run/demod/control.sock`), owns the shared-memory
+  buses, and cross-compiles cleanly to `riscv64` without GHC.
+- **`orchestrator/`** — **demod-orchestrator-haskell**, the legacy Haskell control
+  daemon kept as a fallback (`nix build .#demod-orchestrator-haskell`). Cabal package
   `demod-orchestrator`.
 - **`ipc/`** — the shared-memory contract shared by both (and mirrored, under MPL, by
   the framework in `include/demod/`).
@@ -33,11 +36,13 @@ different license from the MPL-2.0 framework at the repository root; each part k
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
 ./build/demod-rt --help
 
-# orchestrator (Haskell)
-cd orchestrator && cabal build     # or, from the repo root: nix build .#demod-orchestrator
-
-# or via the repo-root flake:
+# orchestrator (Exsecutor + C11, default)
+make -C orchestrator-exsc build-from-generated CC=gcc
+# or, from the repo root:
 nix build .#demod-rt .#demod-orchestrator
+
+# legacy Haskell orchestrator fallback (x86_64/aarch64 only):
+nix build .#demod-orchestrator-haskell   # or: cd orchestrator && cabal build
 ```
 
 The default build does **not** ship any Faust `.dsp` effect sources (those are a

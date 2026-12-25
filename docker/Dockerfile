@@ -12,7 +12,7 @@
 #   └──────────────────────────────────────────────────────────────────────┘
 #
 # Builds (via the pinned flake, exact CI parity): the Quanta codec CLIs, the
-# demod-rt engine + Haskell orchestrator, the DCF UDP + WebSocket bridges, the
+# demod-rt engine + Exsecutor orchestrator, the DCF UDP + WebSocket bridges, the
 # DCF-Audio caster, HydraMesh's dcf-ffmpeg/dcf-radio (browser-playable HLS of the
 # engine's DCF-Audio monitor), and the WASM UI. The entrypoint boots a soft-RT
 # appliance, casts a live HLS monitor, and hosts the browser UI.

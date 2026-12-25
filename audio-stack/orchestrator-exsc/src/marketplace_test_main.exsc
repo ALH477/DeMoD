@@ -132,6 +132,15 @@ functio mt_emit_act(s: Scriptor, st: &mutabilis MktState, a: &mutabilis JsonAren
         firma _r4 = mt_write_escaped_req(s, st);
         firma _r5 = s.scribe_octeto(10);
     }
+    si act eq MKT_ACT_RUN_QRENCODE {
+        firma _u0 = s.scribe("URI ");
+        mutabilis ui: mensura = 0;
+        dum ui lt (*st).uri_len terminus 512 {
+            firma _uw = s.scribe_octeto((*st).uri_buf[ui]);
+            ui = ui + 1;
+        }
+        firma _un = s.scribe_octeto(10);
+    }
     si act eq MKT_ACT_PUBLISH {
         firma _p0 = s.scribe("PAY ");
         mutabilis i: mensura = 0;
@@ -288,6 +297,37 @@ functio mt_handle_line(
         redde 1;
     }
 
+    si cmd eq 81 {
+        (*lb).pos = 1;
+        firma en: u64 = mt_parse_u64(lb);
+        firma _r = mkt_set_qrencode_enabled(st, en sicut u8);
+        firma _o = s.scribe("OK");
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    si cmd eq 75 {
+        (*lb).pos = 1;
+        firma ok: u64 = mt_parse_u64(lb);
+        firma now_us: u64 = mt_parse_u64(lb);
+        firma _s = mt_skip_ws(lb);
+        firma _cp = mt_copy_unescaped_to_inp(lb, a);
+        firma act: u8 = mkt_on_pairing_code_result(st, a, ok sicut u8, now_us);
+        redde mt_emit_act(s, st, a, act);
+    }
+
+    si cmd eq 90 {
+        (*lb).pos = 1;
+        firma ok: u64 = mt_parse_u64(lb);
+        firma now_us: u64 = mt_parse_u64(lb);
+        si (*lb).pos lt (*lb).len et (*lb).buf[(*lb).pos] eq 32 {
+            (*lb).pos = (*lb).pos + 1;
+        }
+        firma _cp = mt_copy_unescaped_to_inp(lb, a);
+        firma act: u8 = mkt_on_qrencode_result(st, a, ok sicut u8, now_us);
+        redde mt_emit_act(s, st, a, act);
+    }
+
     si cmd eq 65 {
         (*lb).pos = 1;
         firma _s = mt_skip_ws(lb);
@@ -324,6 +364,7 @@ publica functio initium(m: Mundus) -> u8 {
         offline_timeout_ms: 5000,
         pairing_ttl_sec: 600,
         pairing_enabled: 0,
+        qrencode_enabled: 0,
         phase: 0,
         has_last_online: 0,
         last_online_us: 0,
@@ -338,6 +379,9 @@ publica functio initium(m: Mundus) -> u8 {
         code_expires_us: 0,
         uri_buf: [0; 512],
         uri_len: 0,
+        has_qr: 0,
+        qr_buf: [0; 8192],
+        qr_len: 0,
         node_library: JSON_NONE,
         node_library_arr: JSON_NONE,
         node_local_manifest: JSON_NONE,
