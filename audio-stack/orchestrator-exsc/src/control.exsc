@@ -1,0 +1,2258 @@
+// audio-stack/orchestrator-exsc/src/control.exsc
+// Pure Exsecutor control-op dispatch and router/slot shadow state for
+// demod-orchestrator, wire-compatible with DeMoD.Control (Haskell).
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Design:
+//   - Zero syscalls, zero heap allocation; caller owns ControlState, HostInput,
+//     ControlOut, and JsonArena.
+//   - Every function takes at most 6 parameters so both --emitte c and the
+//     freestanding x86-64 fasmg reference backend compile it.
+//   - Side effects are emitted as pure output events in ControlOut:
+//       * cmd_floats[0..cmd_len] -> command-ring record for /demod-audio-cmd
+//       * snapshot_updated       -> router shadow state changed
+//       * reconfigure_rt         -> slot table changed; host restarts demod-rt
+//       * status == CTL_NEED_HOST_PATH -> host checks stat/realpath for
+//         pending_raw_path and calls control_finish_load()
+
+firma CTL_REPLY_READY: u8 = 0;
+firma CTL_NEED_HOST_PATH: u8 = 1;
+
+firma CTL_STATUS_STARTING: u8 = 0;
+firma CTL_STATUS_RUNNING: u8 = 1;
+firma CTL_STATUS_STOPPED: u8 = 2;
+firma CTL_STATUS_FAILED: u8 = 3;
+firma CTL_STATUS_RESTARTING: u8 = 4;
+
+firma CTL_MAX_SLOTS: mensura = 16;
+firma CTL_PATH_CAP: mensura = 256;
+firma CTL_MAX_CHILDREN: mensura = 4;
+firma CTL_CHILD_NAME_CAP: mensura = 64;
+
+// Command opcodes (ipc/include/demod_commands.h, DeMoD.Control)
+firma CMD_FX_BYPASS: f32 = 3.0;
+firma CMD_FX_PARAM: f32 = 4.0;
+firma CMD_SET_BPM: f32 = 10.0;
+firma CMD_SET_GAIN: f32 = 11.0;
+firma CMD_SLOT_GAIN: f32 = 12.0;
+firma CMD_SLOT_PAN: f32 = 13.0;
+firma CMD_SLOT_MUTE: f32 = 14.0;
+firma CMD_SLOT_SOLO: f32 = 15.0;
+firma CMD_NOTE_ON: f32 = 20.0;
+firma CMD_NOTE_OFF: f32 = 21.0;
+firma CMD_ALL_NOTES_OFF: f32 = 22.0;
+firma CMD_SET_MIX_MODE: f32 = 23.0;
+firma CMD_PING: f32 = 90.0;
+
+structura HostInput {
+    hb_alive: u8
+    hb_callbacks: i64
+    hb_xruns: i64
+    hb_cpu_load: f32
+    hb_timestamp_us: i64
+    now_us: i64
+    setup_complete: u8
+    rt_running: u8
+    cmd_ring_full: u8
+
+    child_count: mensura
+    child_name: acies<u8, 256>
+    child_name_len: acies<mensura, 4>
+    child_status: acies<u8, 4>
+    child_restarts: acies<i64, 4>
+    child_uptime_us: acies<i64, 4>
+}
+
+structura ControlState {
+    version: i64
+    has_setup_marker: u8
+
+    // Router shadow state (mirrors DeMoD.OSCRouter)
+    pitch_hz: f32
+    pitch_confidence: f32
+    midi_note: i64
+    tempo_bpm: f32
+    tempo_beat_count: u32
+    fx_bypass_mask: u32
+    fx_params: acies<f32, 16>
+    synth_mix_mode: u32
+    synth_gain: f32
+    snapshot_dirty: u8
+
+    // Loaded Faust slot table (16 slots x 256-byte path)
+    slot_loaded: acies<u8, 16>
+    slot_path: acies<u8, 4096>
+    slot_path_len: acies<mensura, 16>
+
+    // Per-slot mixer shadow (informational; not mirrored to param bus)
+    slot_gain: acies<f32, 16>
+    slot_pan: acies<f32, 16>
+    slot_mute: acies<u8, 16>
+    slot_solo: acies<u8, 16>
+
+    // Pending two-phase load_fx / synth.load state
+    pending_load: u8
+    pending_slot: i64
+    pending_id: acies<u8, 256>
+    pending_id_len: mensura
+    pending_raw_path: acies<u8, 256>
+    pending_raw_path_len: mensura
+}
+
+structura ControlOut {
+    status: u8
+    cmd_len: mensura
+    cmd_floats: acies<f32, 4>
+    snapshot_updated: u8
+    reconfigure_rt: u8
+}
+
+// ============================================================================
+// State initialization
+// ============================================================================
+
+functio ctl_init_state(st: &mutabilis ControlState) -> mensura {
+    (*st).version = 1;
+    (*st).has_setup_marker = 0;
+
+    (*st).pitch_hz = 0.0;
+    (*st).pitch_confidence = 0.0;
+    (*st).midi_note = -1;
+    (*st).tempo_bpm = 120.0;
+    (*st).tempo_beat_count = 0;
+    (*st).fx_bypass_mask = 0;
+    per i in 0..16 {
+        (*st).fx_params[i] = 0.0;
+        (*st).slot_loaded[i] = 0;
+        (*st).slot_path_len[i] = 0;
+        (*st).slot_gain[i] = 1.0;
+        (*st).slot_pan[i] = 0.0;
+        (*st).slot_mute[i] = 0;
+        (*st).slot_solo[i] = 0;
+    }
+    (*st).synth_mix_mode = 0;
+    (*st).synth_gain = 1.0;
+    (*st).snapshot_dirty = 0;
+
+    (*st).pending_load = 0;
+    (*st).pending_slot = 0;
+    (*st).pending_id_len = 0;
+    (*st).pending_raw_path_len = 0;
+    redde 0;
+}
+
+functio ctl_reset_out(out: &mutabilis ControlOut) -> mensura {
+    (*out).status = CTL_REPLY_READY;
+    (*out).cmd_len = 0;
+    (*out).cmd_floats[0] = 0.0;
+    (*out).cmd_floats[1] = 0.0;
+    (*out).cmd_floats[2] = 0.0;
+    (*out).cmd_floats[3] = 0.0;
+    (*out).snapshot_updated = 0;
+    (*out).reconfigure_rt = 0;
+    redde 0;
+}
+
+// ============================================================================
+// String literal table & JSON builder helpers
+// ============================================================================
+
+functio ctl_push_lit_1(a: &mutabilis JsonArena, code: mensura) -> u32 {
+    si code eq 1 { // "v"
+        firma _0 = json_str_push(a, 118);
+        redde 1;
+    }
+    si code eq 2 { // "id"
+        firma _0 = json_str_push(a, 105) + json_str_push(a, 100);
+        redde 2;
+    }
+    si code eq 3 { // "ok"
+        firma _0 = json_str_push(a, 111) + json_str_push(a, 107);
+        redde 2;
+    }
+    si code eq 4 { // "data"
+        firma _0 = json_str_push(a, 100) + json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 97);
+        redde 4;
+    }
+    si code eq 5 { // "err"
+        firma _0 = json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 114);
+        redde 3;
+    }
+    si code eq 6 { // "op"
+        firma _0 = json_str_push(a, 111) + json_str_push(a, 112);
+        redde 2;
+    }
+    si code eq 7 { // "verb"
+        firma _0 = json_str_push(a, 118) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 98);
+        redde 4;
+    }
+    si code eq 8 { // "args"
+        firma _0 = json_str_push(a, 97) + json_str_push(a, 114) + json_str_push(a, 103) + json_str_push(a, 115);
+        redde 4;
+    }
+    si code eq 9 { // "pong"
+        firma _0 = json_str_push(a, 112) + json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 103);
+        redde 4;
+    }
+    si code eq 10 { // "queued"
+        firma _0 = json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 101) + json_str_push(a, 117) + json_str_push(a, 101) + json_str_push(a, 100);
+        redde 6;
+    }
+    si code eq 11 { // "alive"
+        firma _0 = json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 105) + json_str_push(a, 118) + json_str_push(a, 101);
+        redde 5;
+    }
+    si code eq 12 { // "callbacks"
+        firma _0 = json_str_push(a, 99) + json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 108) + json_str_push(a, 98) + json_str_push(a, 97);
+        firma _6 = json_str_push(a, 99) + json_str_push(a, 107) + json_str_push(a, 115);
+        redde 9;
+    }
+    si code eq 13 { // "xruns"
+        firma _0 = json_str_push(a, 120) + json_str_push(a, 114) + json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 115);
+        redde 5;
+    }
+    si code eq 14 { // "cpu_load"
+        firma _0 = json_str_push(a, 99) + json_str_push(a, 112) + json_str_push(a, 117) + json_str_push(a, 95) + json_str_push(a, 108) + json_str_push(a, 111);
+        firma _6 = json_str_push(a, 97) + json_str_push(a, 100);
+        redde 8;
+    }
+    si code eq 15 { // "hb_us"
+        firma _0 = json_str_push(a, 104) + json_str_push(a, 98) + json_str_push(a, 95) + json_str_push(a, 117) + json_str_push(a, 115);
+        redde 5;
+    }
+    si code eq 16 { // "now_us"
+        firma _0 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 119) + json_str_push(a, 95) + json_str_push(a, 117) + json_str_push(a, 115);
+        redde 6;
+    }
+    si code eq 17 { // "children"
+        firma _0 = json_str_push(a, 99) + json_str_push(a, 104) + json_str_push(a, 105) + json_str_push(a, 108) + json_str_push(a, 100) + json_str_push(a, 114);
+        firma _6 = json_str_push(a, 101) + json_str_push(a, 110);
+        redde 8;
+    }
+    si code eq 18 { // "setup_complete"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 117) + json_str_push(a, 112) + json_str_push(a, 95);
+        firma _6 = json_str_push(a, 99) + json_str_push(a, 111) + json_str_push(a, 109) + json_str_push(a, 112) + json_str_push(a, 108) + json_str_push(a, 101);
+        firma _12 = json_str_push(a, 116) + json_str_push(a, 101);
+        redde 14;
+    }
+    si code eq 19 { // "name"
+        firma _0 = json_str_push(a, 110) + json_str_push(a, 97) + json_str_push(a, 109) + json_str_push(a, 101);
+        redde 4;
+    }
+    si code eq 20 { // "status"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 117) + json_str_push(a, 115);
+        redde 6;
+    }
+    si code eq 21 { // "restarts"
+        firma _0 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 97) + json_str_push(a, 114);
+        firma _6 = json_str_push(a, 116) + json_str_push(a, 115);
+        redde 8;
+    }
+    si code eq 22 { // "uptime_us"
+        firma _0 = json_str_push(a, 117) + json_str_push(a, 112) + json_str_push(a, 116) + json_str_push(a, 105) + json_str_push(a, 109) + json_str_push(a, 101);
+        firma _6 = json_str_push(a, 95) + json_str_push(a, 117) + json_str_push(a, 115);
+        redde 9;
+    }
+    si code eq 23 { // "count"
+        firma _0 = json_str_push(a, 99) + json_str_push(a, 111) + json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 116);
+        redde 5;
+    }
+    si code eq 24 { // "bypass_mask"
+        firma _0 = json_str_push(a, 98) + json_str_push(a, 121) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 115) + json_str_push(a, 115);
+        firma _6 = json_str_push(a, 95) + json_str_push(a, 109) + json_str_push(a, 97) + json_str_push(a, 115) + json_str_push(a, 107);
+        redde 11;
+    }
+    si code eq 25 { // "slots"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 115);
+        redde 5;
+    }
+    si code eq 26 { // "slot"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116);
+        redde 4;
+    }
+    si code eq 27 { // "loaded"
+        firma _0 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 101) + json_str_push(a, 100);
+        redde 6;
+    }
+    si code eq 28 { // "path"
+        firma _0 = json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 104);
+        redde 4;
+    }
+    si code eq 29 { // "bypassed"
+        firma _0 = json_str_push(a, 98) + json_str_push(a, 121) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 115) + json_str_push(a, 115);
+        firma _6 = json_str_push(a, 101) + json_str_push(a, 100);
+        redde 8;
+    }
+    si code eq 30 { // "value"
+        firma _0 = json_str_push(a, 118) + json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 117) + json_str_push(a, 101);
+        redde 5;
+    }
+    si code eq 31 { // "restart_rt"
+        firma _0 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 97) + json_str_push(a, 114);
+        firma _6 = json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 114) + json_str_push(a, 116);
+        redde 10;
+    }
+    si code eq 32 { // "on"
+        firma _0 = json_str_push(a, 111) + json_str_push(a, 110);
+        redde 2;
+    }
+    si code eq 33 { // "idx"
+        firma _0 = json_str_push(a, 105) + json_str_push(a, 100) + json_str_push(a, 120);
+        redde 3;
+    }
+    si code eq 34 { // "bpm"
+        firma _0 = json_str_push(a, 98) + json_str_push(a, 112) + json_str_push(a, 109);
+        redde 3;
+    }
+    si code eq 35 { // "gain"
+        firma _0 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110);
+        redde 4;
+    }
+    si code eq 36 { // "mode"
+        firma _0 = json_str_push(a, 109) + json_str_push(a, 111) + json_str_push(a, 100) + json_str_push(a, 101);
+        redde 4;
+    }
+    si code eq 37 { // "note"
+        firma _0 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101);
+        redde 4;
+    }
+    si code eq 38 { // "velocity"
+        firma _0 = json_str_push(a, 118) + json_str_push(a, 101) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 99) + json_str_push(a, 105);
+        firma _6 = json_str_push(a, 116) + json_str_push(a, 121);
+        redde 8;
+    }
+    si code eq 39 { // "pan"
+        firma _0 = json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 110);
+        redde 3;
+    }
+    si code eq 40 { // "starting"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 97) + json_str_push(a, 114) + json_str_push(a, 116) + json_str_push(a, 105);
+        firma _6 = json_str_push(a, 110) + json_str_push(a, 103);
+        redde 8;
+    }
+    si code eq 41 { // "running"
+        firma _0 = json_str_push(a, 114) + json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 110) + json_str_push(a, 105) + json_str_push(a, 110);
+        firma _6 = json_str_push(a, 103);
+        redde 7;
+    }
+    si code eq 42 { // "stopped"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 111) + json_str_push(a, 112) + json_str_push(a, 112) + json_str_push(a, 101);
+        firma _6 = json_str_push(a, 100);
+        redde 7;
+    }
+    si code eq 43 { // "failed"
+        firma _0 = json_str_push(a, 102) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 108) + json_str_push(a, 101) + json_str_push(a, 100);
+        redde 6;
+    }
+    si code eq 44 { // "restarting"
+        firma _0 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 97) + json_str_push(a, 114);
+        firma _6 = json_str_push(a, 116) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 103);
+        redde 10;
+    }
+    si code eq 45 { // "sum"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 117) + json_str_push(a, 109);
+        redde 3;
+    }
+    si code eq 46 { // "dry"
+        firma _0 = json_str_push(a, 100) + json_str_push(a, 114) + json_str_push(a, 121);
+        redde 3;
+    }
+    si code eq 47 { // "synth-only"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 45);
+        firma _6 = json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 108) + json_str_push(a, 121);
+        redde 10;
+    }
+    si code eq 48 { // "synth"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104);
+        redde 5;
+    }
+    si code eq 49 { // "instrument:"
+        firma _0 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 114) + json_str_push(a, 117);
+        firma _6 = json_str_push(a, 109) + json_str_push(a, 101) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 58);
+        redde 11;
+    }
+    si code eq 50 { // "ping"
+        firma _0 = json_str_push(a, 112) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 103);
+        redde 4;
+    }
+    si code eq 51 { // "get_health"
+        firma _0 = json_str_push(a, 103) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 104) + json_str_push(a, 101);
+        firma _6 = json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 116) + json_str_push(a, 104);
+        redde 10;
+    }
+    si code eq 52 { // "list_slots"
+        firma _0 = json_str_push(a, 108) + json_str_push(a, 105) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115);
+        firma _6 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 115);
+        redde 10;
+    }
+    si code eq 53 { // "load_fx"
+        firma _0 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 95) + json_str_push(a, 102);
+        firma _6 = json_str_push(a, 120);
+        redde 7;
+    }
+    si code eq 54 { // "unload_fx"
+        firma _0 = json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100);
+        firma _6 = json_str_push(a, 95) + json_str_push(a, 102) + json_str_push(a, 120);
+        redde 9;
+    }
+    si code eq 55 { // "bypass_fx"
+        firma _0 = json_str_push(a, 98) + json_str_push(a, 121) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 115) + json_str_push(a, 115);
+        firma _6 = json_str_push(a, 95) + json_str_push(a, 102) + json_str_push(a, 120);
+        redde 9;
+    }
+    si code eq 56 { // "set_param"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 112) + json_str_push(a, 97);
+        firma _6 = json_str_push(a, 114) + json_str_push(a, 97) + json_str_push(a, 109);
+        redde 9;
+    }
+    si code eq 57 { // "set_bpm"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 98) + json_str_push(a, 112);
+        firma _6 = json_str_push(a, 109);
+        redde 7;
+    }
+    si code eq 58 { // "set_gain"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 103) + json_str_push(a, 97);
+        firma _6 = json_str_push(a, 105) + json_str_push(a, 110);
+        redde 8;
+    }
+    si code eq 59 { // "synth.load"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100);
+        redde 10;
+    }
+    si code eq 60 { // "synth.unload"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100);
+        redde 12;
+    }
+    si code eq 61 { // "synth.mode"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 109) + json_str_push(a, 111) + json_str_push(a, 100) + json_str_push(a, 101);
+        redde 10;
+    }
+    si code eq 62 { // "synth.gain"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110);
+        redde 10;
+    }
+    si code eq 63 { // "synth.note_on"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 95) + json_str_push(a, 111);
+        firma _12 = json_str_push(a, 110);
+        redde 13;
+    }
+    si code eq 64 { // "synth.note_off"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 95) + json_str_push(a, 111);
+        firma _12 = json_str_push(a, 102) + json_str_push(a, 102);
+        redde 14;
+    }
+    si code eq 65 { // "synth.all_notes_off"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 108) + json_str_push(a, 95) + json_str_push(a, 110) + json_str_push(a, 111);
+        firma _12 = json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 95) + json_str_push(a, 111) + json_str_push(a, 102);
+        firma _18 = json_str_push(a, 102);
+        redde 19;
+    }
+    si code eq 66 { // "set_slot_gain"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
+        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105);
+        firma _12 = json_str_push(a, 110);
+        redde 13;
+    }
+    si code eq 67 { // "set_slot_pan"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
+        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 110);
+        redde 12;
+    }
+    si code eq 68 { // "set_slot_mute"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
+        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 109) + json_str_push(a, 117) + json_str_push(a, 116);
+        firma _12 = json_str_push(a, 101);
+        redde 13;
+    }
+    si code eq 69 { // "set_slot_solo"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
+        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 111) + json_str_push(a, 108);
+        firma _12 = json_str_push(a, 111);
+        redde 13;
+    }
+    redde 0;
+}
+
+functio ctl_push_lit_2(a: &mutabilis JsonArena, code: mensura) -> u32 {
+    si code eq 70 { // "parse: "
+        firma _0 = json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 114) + json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 58);
+        firma _6 = json_str_push(a, 32);
+        redde 7;
+    }
+    si code eq 71 { // "request must be a JSON object"
+        firma _0 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 101) + json_str_push(a, 115);
+        firma _6 = json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 109) + json_str_push(a, 117) + json_str_push(a, 115) + json_str_push(a, 116);
+        firma _12 = json_str_push(a, 32) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 32);
+        firma _18 = json_str_push(a, 74) + json_str_push(a, 83) + json_str_push(a, 79) + json_str_push(a, 78) + json_str_push(a, 32) + json_str_push(a, 111);
+        firma _24 = json_str_push(a, 98) + json_str_push(a, 106) + json_str_push(a, 101) + json_str_push(a, 99) + json_str_push(a, 116);
+        redde 29;
+    }
+    si code eq 72 { // "missing op"
+        firma _0 = json_str_push(a, 109) + json_str_push(a, 105) + json_str_push(a, 115) + json_str_push(a, 115) + json_str_push(a, 105) + json_str_push(a, 110);
+        firma _6 = json_str_push(a, 103) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 112);
+        redde 10;
+    }
+    si code eq 73 { // "unknown op: "
+        firma _0 = json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 107) + json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 119);
+        firma _6 = json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 112) + json_str_push(a, 58) + json_str_push(a, 32);
+        redde 12;
+    }
+    si code eq 74 { // "cmd ring full"
+        firma _0 = json_str_push(a, 99) + json_str_push(a, 109) + json_str_push(a, 100) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 105);
+        firma _6 = json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 32) + json_str_push(a, 102) + json_str_push(a, 117) + json_str_push(a, 108);
+        firma _12 = json_str_push(a, 108);
+        redde 13;
+    }
+    si code eq 75 { // "demod-rt is not currently running"
+        firma _0 = json_str_push(a, 100) + json_str_push(a, 101) + json_str_push(a, 109) + json_str_push(a, 111) + json_str_push(a, 100) + json_str_push(a, 45);
+        firma _6 = json_str_push(a, 114) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 105) + json_str_push(a, 115) + json_str_push(a, 32);
+        firma _12 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 99) + json_str_push(a, 117);
+        firma _18 = json_str_push(a, 114) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 108);
+        firma _24 = json_str_push(a, 121) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 110);
+        firma _30 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 103);
+        redde 33;
+    }
+    si code eq 76 { // "slot out of range (0-15)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 111);
+        firma _6 = json_str_push(a, 117) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 102) + json_str_push(a, 32);
+        firma _12 = json_str_push(a, 114) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 101) + json_str_push(a, 32);
+        firma _18 = json_str_push(a, 40) + json_str_push(a, 48) + json_str_push(a, 45) + json_str_push(a, 49) + json_str_push(a, 53) + json_str_push(a, 41);
+        redde 24;
+    }
+    si code eq 77 { // "idx out of range (0-15)"
+        firma _0 = json_str_push(a, 105) + json_str_push(a, 100) + json_str_push(a, 120) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 117);
+        firma _6 = json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 102) + json_str_push(a, 32) + json_str_push(a, 114);
+        firma _12 = json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 40);
+        firma _18 = json_str_push(a, 48) + json_str_push(a, 45) + json_str_push(a, 49) + json_str_push(a, 53) + json_str_push(a, 41);
+        redde 23;
+    }
+    si code eq 78 { // "note out of range (0-127)"
+        firma _0 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 111);
+        firma _6 = json_str_push(a, 117) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 102) + json_str_push(a, 32);
+        firma _12 = json_str_push(a, 114) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 101) + json_str_push(a, 32);
+        firma _18 = json_str_push(a, 40) + json_str_push(a, 48) + json_str_push(a, 45) + json_str_push(a, 49) + json_str_push(a, 50) + json_str_push(a, 55);
+        firma _24 = json_str_push(a, 41);
+        redde 25;
+    }
+    si code eq 79 { // "velocity out of range (1-127)"
+        firma _0 = json_str_push(a, 118) + json_str_push(a, 101) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 99) + json_str_push(a, 105);
+        firma _6 = json_str_push(a, 116) + json_str_push(a, 121) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 117) + json_str_push(a, 116);
+        firma _12 = json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 102) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 97);
+        firma _18 = json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 40) + json_str_push(a, 49);
+        firma _24 = json_str_push(a, 45) + json_str_push(a, 49) + json_str_push(a, 50) + json_str_push(a, 55) + json_str_push(a, 41);
+        redde 29;
+    }
+    si code eq 80 { // "load_fx requires slot(int) and path(string)"
+        firma _0 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 95) + json_str_push(a, 102);
+        firma _6 = json_str_push(a, 120) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
+        firma _12 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
+        firma _18 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
+        firma _24 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100);
+        firma _30 = json_str_push(a, 32) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 40);
+        firma _36 = json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 114) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 103);
+        firma _42 = json_str_push(a, 41);
+        redde 43;
+    }
+    si code eq 81 { // "load_fx path does not exist: "
+        firma _0 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 95) + json_str_push(a, 102);
+        firma _6 = json_str_push(a, 120) + json_str_push(a, 32) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 104);
+        firma _12 = json_str_push(a, 32) + json_str_push(a, 100) + json_str_push(a, 111) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32);
+        firma _18 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 32) + json_str_push(a, 101) + json_str_push(a, 120);
+        firma _24 = json_str_push(a, 105) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 58) + json_str_push(a, 32);
+        redde 29;
+    }
+    si code eq 82 { // "unload_fx requires slot(int)"
+        firma _0 = json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100);
+        firma _6 = json_str_push(a, 95) + json_str_push(a, 102) + json_str_push(a, 120) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101);
+        firma _12 = json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115);
+        firma _18 = json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40);
+        firma _24 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41);
+        redde 28;
+    }
+    si code eq 83 { // "bypass_fx requires slot(int) and on(bool)"
+        firma _0 = json_str_push(a, 98) + json_str_push(a, 121) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 115) + json_str_push(a, 115);
+        firma _6 = json_str_push(a, 95) + json_str_push(a, 102) + json_str_push(a, 120) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101);
+        firma _12 = json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115);
+        firma _18 = json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40);
+        firma _24 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97);
+        firma _30 = json_str_push(a, 110) + json_str_push(a, 100) + json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 40);
+        firma _36 = json_str_push(a, 98) + json_str_push(a, 111) + json_str_push(a, 111) + json_str_push(a, 108) + json_str_push(a, 41);
+        redde 41;
+    }
+    si code eq 84 { // "set_param requires slot(int), idx(int), value(number)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 112) + json_str_push(a, 97);
+        firma _6 = json_str_push(a, 114) + json_str_push(a, 97) + json_str_push(a, 109) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101);
+        firma _12 = json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115);
+        firma _18 = json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40);
+        firma _24 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 44) + json_str_push(a, 32);
+        firma _30 = json_str_push(a, 105) + json_str_push(a, 100) + json_str_push(a, 120) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
+        firma _36 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 44) + json_str_push(a, 32) + json_str_push(a, 118) + json_str_push(a, 97);
+        firma _42 = json_str_push(a, 108) + json_str_push(a, 117) + json_str_push(a, 101) + json_str_push(a, 40) + json_str_push(a, 110) + json_str_push(a, 117);
+        firma _48 = json_str_push(a, 109) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 41);
+        redde 53;
+    }
+    si code eq 85 { // "set_bpm requires bpm(number)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 98) + json_str_push(a, 112);
+        firma _6 = json_str_push(a, 109) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
+        firma _12 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 98);
+        firma _18 = json_str_push(a, 112) + json_str_push(a, 109) + json_str_push(a, 40) + json_str_push(a, 110) + json_str_push(a, 117) + json_str_push(a, 109);
+        firma _24 = json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 41);
+        redde 28;
+    }
+    si code eq 86 { // "set_bpm requires bpm(number > 0)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 98) + json_str_push(a, 112);
+        firma _6 = json_str_push(a, 109) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
+        firma _12 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 98);
+        firma _18 = json_str_push(a, 112) + json_str_push(a, 109) + json_str_push(a, 40) + json_str_push(a, 110) + json_str_push(a, 117) + json_str_push(a, 109);
+        firma _24 = json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 32) + json_str_push(a, 62) + json_str_push(a, 32);
+        firma _30 = json_str_push(a, 48) + json_str_push(a, 41);
+        redde 32;
+    }
+    si code eq 87 { // "set_gain requires gain(number)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 103) + json_str_push(a, 97);
+        firma _6 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113);
+        firma _12 = json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32);
+        firma _18 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 40) + json_str_push(a, 110);
+        firma _24 = json_str_push(a, 117) + json_str_push(a, 109) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 41);
+        redde 30;
+    }
+    si code eq 88 { // "set_gain requires gain(number >= 0)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 103) + json_str_push(a, 97);
+        firma _6 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113);
+        firma _12 = json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32);
+        firma _18 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 40) + json_str_push(a, 110);
+        firma _24 = json_str_push(a, 117) + json_str_push(a, 109) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 32);
+        firma _30 = json_str_push(a, 62) + json_str_push(a, 61) + json_str_push(a, 32) + json_str_push(a, 48) + json_str_push(a, 41);
+        redde 35;
+    }
+    si code eq 89 { // "synth.load requires slot(int) and path(string)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 32) + json_str_push(a, 114);
+        firma _12 = json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101);
+        firma _18 = json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116);
+        firma _24 = json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32);
+        firma _30 = json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100) + json_str_push(a, 32) + json_str_push(a, 112) + json_str_push(a, 97);
+        firma _36 = json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 40) + json_str_push(a, 115) + json_str_push(a, 116) + json_str_push(a, 114);
+        firma _42 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 103) + json_str_push(a, 41);
+        redde 46;
+    }
+    si code eq 90 { // "synth.load path does not exist: "
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100) + json_str_push(a, 32) + json_str_push(a, 112);
+        firma _12 = json_str_push(a, 97) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 32) + json_str_push(a, 100) + json_str_push(a, 111);
+        firma _18 = json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116);
+        firma _24 = json_str_push(a, 32) + json_str_push(a, 101) + json_str_push(a, 120) + json_str_push(a, 105) + json_str_push(a, 115) + json_str_push(a, 116);
+        firma _30 = json_str_push(a, 58) + json_str_push(a, 32);
+        redde 32;
+    }
+    si code eq 91 { // "synth.unload requires slot(int)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 117) + json_str_push(a, 110) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 97) + json_str_push(a, 100);
+        firma _12 = json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105);
+        firma _18 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108);
+        firma _24 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116);
+        firma _30 = json_str_push(a, 41);
+        redde 31;
+    }
+    si code eq 92 { // "synth.mode requires mode(sum|dry|synth-only)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 109) + json_str_push(a, 111) + json_str_push(a, 100) + json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 114);
+        firma _12 = json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101);
+        firma _18 = json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 109) + json_str_push(a, 111) + json_str_push(a, 100) + json_str_push(a, 101);
+        firma _24 = json_str_push(a, 40) + json_str_push(a, 115) + json_str_push(a, 117) + json_str_push(a, 109) + json_str_push(a, 124) + json_str_push(a, 100);
+        firma _30 = json_str_push(a, 114) + json_str_push(a, 121) + json_str_push(a, 124) + json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110);
+        firma _36 = json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 45) + json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 108);
+        firma _42 = json_str_push(a, 121) + json_str_push(a, 41);
+        redde 44;
+    }
+    si code eq 93 { // "synth.gain requires value(number 0..1)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 114);
+        firma _12 = json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101);
+        firma _18 = json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 118) + json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 117);
+        firma _24 = json_str_push(a, 101) + json_str_push(a, 40) + json_str_push(a, 110) + json_str_push(a, 117) + json_str_push(a, 109) + json_str_push(a, 98);
+        firma _30 = json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 32) + json_str_push(a, 48) + json_str_push(a, 46) + json_str_push(a, 46);
+        firma _36 = json_str_push(a, 49) + json_str_push(a, 41);
+        redde 38;
+    }
+    si code eq 94 { // "synth.note_on requires slot(int), note(int), velocity(int)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 95) + json_str_push(a, 111);
+        firma _12 = json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
+        firma _18 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
+        firma _24 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
+        firma _30 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 44) + json_str_push(a, 32) + json_str_push(a, 110) + json_str_push(a, 111);
+        firma _36 = json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116);
+        firma _42 = json_str_push(a, 41) + json_str_push(a, 44) + json_str_push(a, 32) + json_str_push(a, 118) + json_str_push(a, 101) + json_str_push(a, 108);
+        firma _48 = json_str_push(a, 111) + json_str_push(a, 99) + json_str_push(a, 105) + json_str_push(a, 116) + json_str_push(a, 121) + json_str_push(a, 40);
+        firma _54 = json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41);
+        redde 58;
+    }
+    si code eq 95 { // "synth.note_off requires slot(int), note(int)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 110) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 95) + json_str_push(a, 111);
+        firma _12 = json_str_push(a, 102) + json_str_push(a, 102) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113);
+        firma _18 = json_str_push(a, 117) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32);
+        firma _24 = json_str_push(a, 115) + json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105);
+        firma _30 = json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 44) + json_str_push(a, 32) + json_str_push(a, 110);
+        firma _36 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
+        firma _42 = json_str_push(a, 116) + json_str_push(a, 41);
+        redde 44;
+    }
+    si code eq 96 { // "synth.all_notes_off requires slot(int)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 46);
+        firma _6 = json_str_push(a, 97) + json_str_push(a, 108) + json_str_push(a, 108) + json_str_push(a, 95) + json_str_push(a, 110) + json_str_push(a, 111);
+        firma _12 = json_str_push(a, 116) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 95) + json_str_push(a, 111) + json_str_push(a, 102);
+        firma _18 = json_str_push(a, 102) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
+        firma _24 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
+        firma _30 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
+        firma _36 = json_str_push(a, 116) + json_str_push(a, 41);
+        redde 38;
+    }
+    si code eq 97 { // "set_slot_gain requires slot(int) and gain(number)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
+        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105);
+        firma _12 = json_str_push(a, 110) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
+        firma _18 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
+        firma _24 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
+        firma _30 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100);
+        firma _36 = json_str_push(a, 32) + json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 40);
+        firma _42 = json_str_push(a, 110) + json_str_push(a, 117) + json_str_push(a, 109) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114);
+        firma _48 = json_str_push(a, 41);
+        redde 49;
+    }
+    si code eq 98 { // "set_slot_pan requires slot(int) and pan(number)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
+        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 110);
+        firma _12 = json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117) + json_str_push(a, 105);
+        firma _18 = json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115) + json_str_push(a, 108);
+        firma _24 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110) + json_str_push(a, 116);
+        firma _30 = json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100) + json_str_push(a, 32);
+        firma _36 = json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 40) + json_str_push(a, 110) + json_str_push(a, 117);
+        firma _42 = json_str_push(a, 109) + json_str_push(a, 98) + json_str_push(a, 101) + json_str_push(a, 114) + json_str_push(a, 41);
+        redde 47;
+    }
+    si code eq 99 { // "set_slot_mute requires slot(int) and on(bool)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
+        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 109) + json_str_push(a, 117) + json_str_push(a, 116);
+        firma _12 = json_str_push(a, 101) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
+        firma _18 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
+        firma _24 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
+        firma _30 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100);
+        firma _36 = json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 40) + json_str_push(a, 98) + json_str_push(a, 111);
+        firma _42 = json_str_push(a, 111) + json_str_push(a, 108) + json_str_push(a, 41);
+        redde 45;
+    }
+    si code eq 100 { // "set_slot_solo requires slot(int) and on(bool)"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 101) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 108);
+        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 95) + json_str_push(a, 115) + json_str_push(a, 111) + json_str_push(a, 108);
+        firma _12 = json_str_push(a, 111) + json_str_push(a, 32) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 113) + json_str_push(a, 117);
+        firma _18 = json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 101) + json_str_push(a, 115) + json_str_push(a, 32) + json_str_push(a, 115);
+        firma _24 = json_str_push(a, 108) + json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 40) + json_str_push(a, 105) + json_str_push(a, 110);
+        firma _30 = json_str_push(a, 116) + json_str_push(a, 41) + json_str_push(a, 32) + json_str_push(a, 97) + json_str_push(a, 110) + json_str_push(a, 100);
+        firma _36 = json_str_push(a, 32) + json_str_push(a, 111) + json_str_push(a, 110) + json_str_push(a, 40) + json_str_push(a, 98) + json_str_push(a, 111);
+        firma _42 = json_str_push(a, 111) + json_str_push(a, 108) + json_str_push(a, 41);
+        redde 45;
+    }
+    si code eq 101 { // "dirty"
+        firma _0 = json_str_push(a, 100) + json_str_push(a, 105) + json_str_push(a, 114) + json_str_push(a, 116) + json_str_push(a, 121);
+        redde 5;
+    }
+    si code eq 102 { // "midi_note"
+        firma _0 = json_str_push(a, 109) + json_str_push(a, 105) + json_str_push(a, 100) + json_str_push(a, 105) + json_str_push(a, 95) + json_str_push(a, 110);
+        firma _6 = json_str_push(a, 111) + json_str_push(a, 116) + json_str_push(a, 101);
+        redde 9;
+    }
+    si code eq 103 { // "fx_params"
+        firma _0 = json_str_push(a, 102) + json_str_push(a, 120) + json_str_push(a, 95) + json_str_push(a, 112) + json_str_push(a, 97) + json_str_push(a, 114);
+        firma _6 = json_str_push(a, 97) + json_str_push(a, 109) + json_str_push(a, 115);
+        redde 9;
+    }
+    si code eq 104 { // "synth_mix_mode"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 95);
+        firma _6 = json_str_push(a, 109) + json_str_push(a, 105) + json_str_push(a, 120) + json_str_push(a, 95) + json_str_push(a, 109) + json_str_push(a, 111);
+        firma _12 = json_str_push(a, 100) + json_str_push(a, 101);
+        redde 14;
+    }
+    si code eq 105 { // "synth_gain"
+        firma _0 = json_str_push(a, 115) + json_str_push(a, 121) + json_str_push(a, 110) + json_str_push(a, 116) + json_str_push(a, 104) + json_str_push(a, 95);
+        firma _6 = json_str_push(a, 103) + json_str_push(a, 97) + json_str_push(a, 105) + json_str_push(a, 110);
+        redde 10;
+    }
+    redde 0;
+}
+
+functio ctl_push_lit(a: &mutabilis JsonArena, code: mensura) -> u32 {
+    si code le 69 {
+        redde ctl_push_lit_1(a, code);
+    }
+    redde ctl_push_lit_2(a, code);
+}
+
+functio ctl_new_str_slice(a: &mutabilis JsonArena, off: u32, len: u32) -> u32 {
+    firma idx: u32 = json_alloc_node(a, JSON_STRING);
+    si idx eq JSON_NONE { redde JSON_NONE; }
+    firma ni: mensura = idx sicut mensura;
+    (*a).node_a[ni] = off;
+    (*a).node_b[ni] = len;
+    redde idx;
+}
+
+functio ctl_new_str_lit(a: &mutabilis JsonArena, code: mensura) -> u32 {
+    firma off: u32 = (*a).str_len sicut u32;
+    firma len: u32 = ctl_push_lit(a, code);
+    redde ctl_new_str_slice(a, off, len);
+}
+
+functio ctl_obj_put(a: &mutabilis JsonArena, obj: u32, key_code: mensura, val: u32) -> u8 {
+    firma off: u32 = (*a).str_len sicut u32;
+    firma len: u32 = ctl_push_lit(a, key_code);
+    redde json_object_insert(a, obj, off, len, val);
+}
+
+functio ctl_obj_get(a: &mutabilis JsonArena, obj: u32, key_code: mensura) -> u32 {
+    firma off: u32 = (*a).str_len sicut u32;
+    firma len: u32 = ctl_push_lit(a, key_code);
+    redde json_object_get(a, obj, off, len);
+}
+
+functio ctl_lookup_arg(a: &mutabilis JsonArena, obj: u32, key_code: mensura) -> u32 {
+    firma top: u32 = ctl_obj_get(a, obj, key_code);
+    si top ne JSON_NONE {
+        redde top;
+    }
+    firma args_node: u32 = ctl_obj_get(a, obj, 8); // "args"
+    si args_node eq JSON_NONE {
+        redde JSON_NONE;
+    }
+    si (*a).node_kind[args_node sicut mensura] ne JSON_OBJECT {
+        redde JSON_NONE;
+    }
+    redde ctl_obj_get(a, args_node, key_code);
+}
+
+functio ctl_str_eq_lit(a: &mutabilis JsonArena, off: u32, len: u32, code: mensura) -> u8 {
+    firma loff: u32 = (*a).str_len sicut u32;
+    firma llen: u32 = ctl_push_lit(a, code);
+    si json_str_cmp(a, off, len, loff, llen) eq 1 {
+        redde 1;
+    }
+    redde 0;
+}
+
+// ============================================================================
+// Exact numeric conversions: Scientific -> f64, asInt (round-half-to-even),
+// and Dragon4 f32 -> JSON_NUMBER (matches aeson ToJSON Float).
+// ============================================================================
+
+functio ctl_pow10_f64(e: mensura) -> f64 {
+    mutabilis r: f64 = 1.0;
+    mutabilis base: f64 = 10.0;
+    mutabilis n: mensura = e;
+    dum n gt 0 terminus 32 {
+        si n ne (n / 2) * 2 {
+            r = r * base;
+        }
+        base = base * base;
+        n = n / 2;
+    }
+    redde r;
+}
+
+functio ctl_node_to_f64(a: &mutabilis JsonArena, idx: u32) -> f64 {
+    firma ni: mensura = idx sicut mensura;
+    firma off: mensura = (*a).node_a[ni] sicut mensura;
+    mutabilis dlen: mensura = (*a).node_b[ni] sicut mensura;
+    firma sign: u8 = (*a).node_sign[ni];
+    mutabilis exp: i64 = (*a).node_exp[ni];
+
+    si dlen eq 0 { redde 0.0; }
+    si dlen eq 1 et (*a).str_buf[off] eq 48 {
+        si sign ne 0 { redde -0.0; }
+        redde 0.0;
+    }
+
+    // Strip trailing zeros from digits, bumping exp.
+    dum dlen gt 1 terminus 16384 {
+        si (*a).str_buf[off + dlen - 1] ne 48 { rumpe; }
+        dlen = dlen - 1;
+        exp = exp + 1;
+    }
+
+    // Accumulate up to 17 significant digits into u64 with round-half-to-even.
+    mutabilis take: mensura = dlen;
+    si take gt 17 { take = 17; }
+    mutabilis sig: u64 = 0;
+    per i in 0..take {
+        firma dig: u64 = ((*a).str_buf[off + i] - 48) sicut u64;
+        sig = sig * 10 + dig;
+    }
+    mutabilis e10: i64 = exp + ((dlen - take) sicut i64);
+
+    si dlen gt 17 {
+        firma next_d: u8 = (*a).str_buf[off + 17] - 48;
+        mutabilis round_up: u8 = 0;
+        si next_d gt 5 {
+            round_up = 1;
+        } aliter {
+            si next_d eq 5 {
+                mutabilis has_tail: u8 = 0;
+                per j in 18..dlen {
+                    si (*a).str_buf[off + j] ne 48 {
+                        has_tail = 1;
+                        rumpe;
+                    }
+                }
+                si has_tail ne 0 vel sig ne (sig / 2) * 2 {
+                    round_up = 1;
+                }
+            }
+        }
+        si round_up ne 0 {
+            sig = sig + 1;
+        }
+    }
+
+    mutabilis v: f64 = (sig sicut i64) sicut f64;
+
+    // Guard extreme exponents before scaling.
+    firma mag: i64 = e10 + (take sicut i64);
+    si mag gt 315 {
+        firma inf: f64 = 1.0 / 0.0;
+        si sign ne 0 { redde 0.0 - inf; }
+        redde inf;
+    }
+    si mag lt -340 {
+        si sign ne 0 { redde -0.0; }
+        redde 0.0;
+    }
+
+    firma p22: f64 = ctl_pow10_f64(22);
+    si e10 gt 0 {
+        mutabilis rem: i64 = e10;
+        dum rem ge 22 terminus 20 {
+            v = v * p22;
+            rem = rem - 22;
+        }
+        si rem gt 0 {
+            v = v * ctl_pow10_f64(rem sicut mensura);
+        }
+    } aliter {
+        si e10 lt 0 {
+            mutabilis rem: i64 = 0 - e10;
+            dum rem ge 22 terminus 20 {
+                v = v / p22;
+                rem = rem - 22;
+            }
+            si rem gt 0 {
+                v = v / ctl_pow10_f64(rem sicut mensura);
+            }
+        }
+    }
+
+    si sign ne 0 {
+        v = 0.0 - v;
+    }
+    redde v;
+}
+
+// Haskell asInt = fmap round . asNumber (round-half-to-even).
+// Clamps out-of-range / non-finite doubles to sentinel -2147483648 so callers'
+// range checks (0..15, 0..127, 1..127) reject them cleanly without trapping.
+functio ctl_round_even_i64(x: f64) -> i64 {
+    firma diff: f64 = x - x;
+    si diff eq 0.0 {
+        // finite
+    } aliter {
+        firma sent: i64 = -2147483648;
+        redde sent;
+    }
+    si x gt 1000000000.0 {
+        redde 1000000000;
+    }
+    si x lt -1000000000.0 {
+        redde -1000000000;
+    }
+    firma tr: i64 = x sicut i64;
+    mutabilis fl: i64 = tr;
+    si (tr sicut f64) gt x {
+        fl = tr - 1;
+    }
+    firma frac: f64 = x - (fl sicut f64);
+    si frac lt 0.5 {
+        redde fl;
+    }
+    si frac gt 0.5 {
+        redde fl + 1;
+    }
+    // Exact half: round to even.
+    si fl ne (fl / 2) * 2 {
+        redde fl + 1;
+    }
+    redde fl;
+}
+
+// Construct a JSON value from an IEEE-754 f32, matching aeson 2.2.3.0 ToJSON Float.
+functio json_new_f32(a: &mutabilis JsonArena, xf: f32) -> u32 {
+    firma x: f64 = xf sicut f64;
+    firma diff: f64 = x - x;
+    si diff eq 0.0 {
+        // finite
+    } aliter {
+        si x eq x {
+            si x gt 0.0 { redde json_new_inf_str(a, 43); }
+            redde json_new_inf_str(a, 45);
+        }
+        redde json_new_null(a);
+    }
+    si x eq 0.0 {
+        redde json_new_i64(a, 0);
+    }
+
+    mutabilis sign: u8 = 0;
+    mutabilis v: f64 = x;
+    si v lt 0.0 {
+        sign = 1;
+        v = 0.0 - v;
+    }
+
+    firma p1: f64 = 2.0;
+    firma p2: f64 = p1 * p1;
+    firma p4: f64 = p2 * p2;
+    firma p8: f64 = p4 * p4;
+    firma p16: f64 = p8 * p8;
+    firma p32: f64 = p16 * p16;
+    firma p64: f64 = p32 * p32;
+    firma p128: f64 = p64 * p64;
+
+    firma n1: f64 = 0.5;
+    firma n2: f64 = n1 * n1;
+    firma n4: f64 = n2 * n2;
+    firma n8: f64 = n4 * n4;
+    firma n16: f64 = n8 * n8;
+    firma n32: f64 = n16 * n16;
+    firma n64: f64 = n32 * n32;
+    firma n128: f64 = n64 * n64;
+
+    // 2^-126 (f32 minNormal).
+    firma min_norm: f64 = n64 * n32 * n16 * n8 * n4 * n2;
+    mutabilis exp2: i64 = 0;
+    si v lt min_norm {
+        v = v * p16 * p8 * p1;
+        exp2 = exp2 - 25;
+    }
+
+    si v ge p128 { v = v * n128; exp2 = exp2 + 128; }
+    si v ge p64  { v = v * n64;  exp2 = exp2 + 64;  }
+    si v ge p32  { v = v * n32;  exp2 = exp2 + 32;  }
+    si v ge p16  { v = v * n16;  exp2 = exp2 + 16;  }
+    si v ge p8   { v = v * n8;   exp2 = exp2 + 8;   }
+    si v ge p4   { v = v * n4;   exp2 = exp2 + 4;   }
+    si v ge p2   { v = v * n2;   exp2 = exp2 + 2;   }
+    si v ge 2.0  { v = v * n1;   exp2 = exp2 + 1;   }
+
+    si v lt n128 { v = v * p128; exp2 = exp2 - 128; }
+    si v lt n64  { v = v * p64;  exp2 = exp2 - 64;  }
+    si v lt n32  { v = v * p32;  exp2 = exp2 - 32;  }
+    si v lt n16  { v = v * p16;  exp2 = exp2 - 16;  }
+    si v lt n8   { v = v * p8;   exp2 = exp2 - 8;   }
+    si v lt n4   { v = v * p4;   exp2 = exp2 - 4;   }
+    si v lt n2   { v = v * p2;   exp2 = exp2 - 2;   }
+    si v lt n1   { v = v * 2.0;  exp2 = exp2 - 1;   }
+    si v lt 1.0  { v = v * 2.0;  exp2 = exp2 - 1;   }
+
+    // Now v in [1.0, 2.0); multiply by 2^23 = p16 * p4 * p2 * p1.
+    firma scaled: f64 = v * p16 * p4 * p2 * p1;
+    mutabilis m: u64 = (scaled sicut i64) sicut u64;
+    mutabilis e: i64 = exp2 - 23;
+
+    si e lt -149 {
+        mutabilis rsh: i64 = -149 - e;
+        dum rsh gt 0 terminus 26 {
+            m = m / 2;
+            rsh = rsh - 1;
+        }
+        e = -149;
+    }
+
+    firma p2_23_i64: i64 = 8388608;
+    firma p2_23_u64: u64 = p2_23_i64 sicut u64;
+    mutabilis unequal: u8 = 0;
+    si m eq p2_23_u64 et e gt -149 {
+        unequal = 1;
+    }
+
+    mutabilis d4: JsonD4 = JsonD4 {
+        limbs: [0; 210],
+        len: [0; 5]
+    };
+
+    si unequal ne 0 {
+        si e ge 0 {
+            firma eu: mensura = e sicut mensura;
+            firma _0 = d4_set_u64(d4, 0, m) + d4_shl(d4, 0, eu + 2);
+            firma _1 = d4_set_u64(d4, 1, 4);
+            firma _2 = d4_set_u64(d4, 2, 1) + d4_shl(d4, 2, eu + 1);
+            firma _3 = d4_set_u64(d4, 3, 1) + d4_shl(d4, 3, eu);
+        } aliter {
+            firma ne_u: mensura = (0 - e) sicut mensura;
+            firma _0 = d4_set_u64(d4, 0, m) + d4_shl(d4, 0, 2);
+            firma _1 = d4_set_u64(d4, 1, 1) + d4_shl(d4, 1, 2 + ne_u);
+            firma _2 = d4_set_u64(d4, 2, 2);
+            firma _3 = d4_set_u64(d4, 3, 1);
+        }
+    } aliter {
+        si e ge 0 {
+            firma eu: mensura = e sicut mensura;
+            firma _0 = d4_set_u64(d4, 0, m) + d4_shl(d4, 0, eu + 1);
+            firma _1 = d4_set_u64(d4, 1, 2);
+            firma _2 = d4_set_u64(d4, 2, 1) + d4_shl(d4, 2, eu);
+            firma _3 = d4_copy(d4, 3, 2);
+        } aliter {
+            firma ne_u: mensura = (0 - e) sicut mensura;
+            firma _0 = d4_set_u64(d4, 0, m) + d4_shl(d4, 0, 1);
+            firma _1 = d4_set_u64(d4, 1, 1) + d4_shl(d4, 1, 1 + ne_u);
+            firma _2 = d4_set_u64(d4, 2, 1);
+            firma _3 = d4_set_u64(d4, 3, 1);
+        }
+    }
+
+    mutabilis bl: i64 = 0;
+    mutabilis mt: u64 = m;
+    dum mt gt 1 terminus 26 {
+        mt = mt / 2;
+        bl = bl + 1;
+    }
+    firma prod: i64 = (e + bl) * 78913;
+    mutabilis k: i64 = 0;
+    si prod lt 0 {
+        k = (prod - 262143) / 262144;
+    } aliter {
+        k = prod / 262144;
+    }
+
+    si k ge 0 {
+        firma _s = d4_mul_pow10(d4, 1, k sicut mensura);
+    } aliter {
+        firma kp: mensura = (0 - k) sicut mensura;
+        firma _r = d4_mul_pow10(d4, 0, kp);
+        firma _p = d4_mul_pow10(d4, 2, kp);
+        firma _m = d4_mul_pow10(d4, 3, kp);
+    }
+
+    mutabilis fix_done: u8 = 0;
+    dum fix_done eq 0 terminus 8 {
+        firma _a = d4_add(d4, 4, 0, 2);
+        si d4_cmp(d4, 4, 1) eq 2 {
+            firma _s = d4_mul_u64(d4, 1, 10);
+            k = k + 1;
+        } aliter {
+            fix_done = 1;
+        }
+    }
+    fix_done = 0;
+    dum fix_done eq 0 terminus 8 {
+        firma _a = d4_add(d4, 4, 0, 2) + d4_mul_u64(d4, 4, 10);
+        si d4_cmp(d4, 4, 1) le 1 {
+            firma _r = d4_mul_u64(d4, 0, 10);
+            firma _p = d4_mul_u64(d4, 2, 10);
+            firma _m = d4_mul_u64(d4, 3, 10);
+            k = k - 1;
+        } aliter {
+            fix_done = 1;
+        }
+    }
+
+    mutabilis digits: acies<u8, 16> = [0; 16];
+    mutabilis dlen: mensura = 0;
+    mutabilis gen_done: u8 = 0;
+    dum gen_done eq 0 terminus 16 {
+        firma _r = d4_mul_u64(d4, 0, 10);
+        firma dig: u8 = d4_divmod_digit(d4, 0, 1);
+        firma _p = d4_mul_u64(d4, 2, 10);
+        firma _m = d4_mul_u64(d4, 3, 10);
+
+        firma low: u8 = d4_cmp(d4, 0, 3);
+        firma _a = d4_add(d4, 4, 0, 2);
+        firma high: u8 = d4_cmp(d4, 4, 1);
+
+        si low ne 0 et high ne 2 {
+            digits[dlen] = dig + 48;
+            dlen = dlen + 1;
+        } aliter {
+            si low eq 0 et high ne 2 {
+                digits[dlen] = dig + 48;
+                dlen = dlen + 1;
+            } aliter {
+                si low ne 0 et high eq 2 {
+                    digits[dlen] = dig + 49;
+                    dlen = dlen + 1;
+                } aliter {
+                    firma _c = d4_copy(d4, 4, 0) + d4_mul_u64(d4, 4, 2);
+                    si d4_cmp(d4, 4, 1) eq 0 {
+                        digits[dlen] = dig + 48;
+                    } aliter {
+                        digits[dlen] = dig + 49;
+                    }
+                    dlen = dlen + 1;
+                }
+            }
+            gen_done = 1;
+        }
+    }
+
+    dum dlen gt 1 terminus 16 {
+        si digits[dlen - 1] ne 48 { rumpe; }
+        dlen = dlen - 1;
+    }
+
+    firma exp10: i64 = k - (dlen sicut i64);
+
+    firma idx: u32 = json_alloc_node(a, JSON_NUMBER);
+    si idx eq JSON_NONE { redde JSON_NONE; }
+    firma start: mensura = (*a).str_len;
+    per i in 0..dlen {
+        si json_str_push(a, digits[i]) eq 0 { redde JSON_NONE; }
+    }
+    firma ni: mensura = idx sicut mensura;
+    (*a).node_a[ni] = start sicut u32;
+    (*a).node_b[ni] = dlen sicut u32;
+    (*a).node_sign[ni] = sign;
+    (*a).node_exp[ni] = exp10;
+    redde idx;
+}
+
+// ============================================================================
+// Envelope encoders: okResp / errResp
+// ============================================================================
+
+functio ctl_encode_ok(a: &mutabilis JsonArena, ver: i64, id_node: u32, data_node: u32) -> mensura {
+    firma resp: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, resp, 1, json_new_i64(a, ver)); // "v"
+    firma _2 = ctl_obj_put(a, resp, 2, id_node);              // "id"
+    firma _3 = ctl_obj_put(a, resp, 3, json_new_bool(a, 1));  // "ok"
+    firma _4 = ctl_obj_put(a, resp, 4, data_node);            // "data"
+    redde json_encode(a, resp);
+}
+
+functio ctl_encode_err(a: &mutabilis JsonArena, ver: i64, id_node: u32, err_node: u32) -> mensura {
+    firma resp: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, resp, 1, json_new_i64(a, ver)); // "v"
+    firma _2 = ctl_obj_put(a, resp, 2, id_node);              // "id"
+    firma _3 = ctl_obj_put(a, resp, 3, json_new_bool(a, 0));  // "ok"
+    firma _4 = ctl_obj_put(a, resp, 5, err_node);             // "err"
+    redde json_encode(a, resp);
+}
+
+functio ctl_encode_err_lit(a: &mutabilis JsonArena, ver: i64, id_node: u32, lit_code: mensura) -> mensura {
+    firma en: u32 = ctl_new_str_lit(a, lit_code);
+    redde ctl_encode_err(a, ver, id_node, en);
+}
+
+functio ctl_encode_err_prefix_slice(
+    a: &mutabilis JsonArena,
+    ver: i64,
+    id_node: u32,
+    prefix_code: mensura,
+    s_off: u32,
+    s_len: u32
+) -> mensura {
+    firma start: u32 = (*a).str_len sicut u32;
+    firma plen: u32 = ctl_push_lit(a, prefix_code);
+    firma so: mensura = s_off sicut mensura;
+    firma sl: mensura = s_len sicut mensura;
+    per i in 0..sl {
+        firma b: u8 = (*a).str_buf[so + i];
+        firma _p = json_str_push(a, b);
+    }
+    firma en: u32 = ctl_new_str_slice(a, start, plen + s_len);
+    redde ctl_encode_err(a, ver, id_node, en);
+}
+
+// ============================================================================
+// Pure command-ring event helpers
+// ============================================================================
+
+functio ctl_emit_cmd1(out: &mutabilis ControlOut, f0: f32) -> mensura {
+    (*out).cmd_len = 1;
+    (*out).cmd_floats[0] = f0;
+    redde 0;
+}
+
+functio ctl_emit_cmd2(out: &mutabilis ControlOut, f0: f32, f1: f32) -> mensura {
+    (*out).cmd_len = 2;
+    (*out).cmd_floats[0] = f0;
+    (*out).cmd_floats[1] = f1;
+    redde 0;
+}
+
+functio ctl_emit_cmd3(out: &mutabilis ControlOut, f0: f32, f1: f32, f2: f32) -> mensura {
+    (*out).cmd_len = 3;
+    (*out).cmd_floats[0] = f0;
+    (*out).cmd_floats[1] = f1;
+    (*out).cmd_floats[2] = f2;
+    redde 0;
+}
+
+functio ctl_emit_cmd4(out: &mutabilis ControlOut, f0: f32, f1: f32, f2: f32, f3: f32) -> mensura {
+    (*out).cmd_len = 4;
+    (*out).cmd_floats[0] = f0;
+    (*out).cmd_floats[1] = f1;
+    (*out).cmd_floats[2] = f2;
+    (*out).cmd_floats[3] = f3;
+    redde 0;
+}
+
+// ============================================================================
+// Slot table helpers
+// ============================================================================
+
+functio ctl_set_slot_path(
+    st: &mutabilis ControlState,
+    slot: mensura,
+    a: &mutabilis JsonArena,
+    p_off: u32,
+    p_len: u32,
+    add_inst_prefix: u8
+) -> mensura {
+    firma base: mensura = slot * CTL_PATH_CAP;
+    mutabilis pos: mensura = 0;
+
+    // Check if already prefixed with "instrument:" (11 bytes)
+    mutabilis need_prefix: u8 = add_inst_prefix;
+    si need_prefix ne 0 et p_len ge 11 {
+        firma pref_off: u32 = (*a).str_len sicut u32;
+        firma pref_len: u32 = ctl_push_lit(a, 49); // "instrument:"
+        si json_str_cmp(a, p_off, 11, pref_off, pref_len) eq 1 {
+            need_prefix = 0;
+        }
+    }
+
+    si need_prefix ne 0 {
+        firma pref_off: u32 = (*a).str_len sicut u32;
+        firma pref_len: u32 = ctl_push_lit(a, 49);
+        per i in 0..(pref_len sicut mensura) {
+            si pos lt CTL_PATH_CAP {
+                (*st).slot_path[base + pos] = (*a).str_buf[(pref_off sicut mensura) + i];
+                pos = pos + 1;
+            }
+        }
+    }
+
+    firma po: mensura = p_off sicut mensura;
+    firma pl: mensura = p_len sicut mensura;
+    per i in 0..pl {
+        si pos lt CTL_PATH_CAP {
+            (*st).slot_path[base + pos] = (*a).str_buf[po + i];
+            pos = pos + 1;
+        }
+    }
+
+    (*st).slot_loaded[slot] = 1;
+    (*st).slot_path_len[slot] = pos;
+    redde 0;
+}
+
+functio ctl_clear_slot(st: &mutabilis ControlState, slot: mensura) -> mensura {
+    (*st).slot_loaded[slot] = 0;
+    (*st).slot_path_len[slot] = 0;
+    redde 0;
+}
+
+functio ctl_new_slot_path_node(st: &mutabilis ControlState, a: &mutabilis JsonArena, slot: mensura) -> u32 {
+    si (*st).slot_loaded[slot] eq 0 {
+        redde json_new_null(a);
+    }
+    firma start: u32 = (*a).str_len sicut u32;
+    firma base: mensura = slot * CTL_PATH_CAP;
+    firma plen: mensura = (*st).slot_path_len[slot];
+    per i in 0..plen {
+        firma b: u8 = (*st).slot_path[base + i];
+        firma _p = json_str_push(a, b);
+    }
+    redde ctl_new_str_slice(a, start, plen sicut u32);
+}
+
+// ============================================================================
+// Op handlers
+// ============================================================================
+
+functio ctl_bit_test(mask: u32, slot: mensura) -> u8 {
+    mutabilis m: u32 = mask;
+    per j in 0..slot {
+        m = m / 2;
+    }
+    si m ne (m / 2) * 2 {
+        redde 1;
+    }
+    redde 0;
+}
+
+functio ctl_bit_pow(slot: mensura) -> u32 {
+    mutabilis p: u32 = 1;
+    per j in 0..slot {
+        p = p * 2;
+    }
+    redde p;
+}
+
+functio ctl_op_get_health(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma data: u32 = json_new_object(a);
+
+    firma alive_b: u8 = (*host).hb_alive;
+    firma cbs: i64 = (*host).hb_callbacks;
+    firma xruns: i64 = (*host).hb_xruns;
+    firma cpu: f64 = (*host).hb_cpu_load sicut f64;
+    firma hb_us: i64 = (*host).hb_timestamp_us;
+    firma now_us: i64 = (*host).now_us;
+
+    firma _1 = ctl_obj_put(a, data, 11, json_new_bool(a, alive_b));
+    firma _2 = ctl_obj_put(a, data, 12, json_new_i64(a, cbs));
+    firma _3 = ctl_obj_put(a, data, 13, json_new_i64(a, xruns));
+    firma _4 = ctl_obj_put(a, data, 14, json_new_f64(a, cpu));
+    firma _5 = ctl_obj_put(a, data, 15, json_new_i64(a, hb_us));
+    firma _6 = ctl_obj_put(a, data, 16, json_new_i64(a, now_us));
+
+    firma arr: u32 = json_new_array(a);
+    firma nchild: mensura = (*host).child_count;
+    per i in 0..nchild {
+        firma co: u32 = json_new_object(a);
+        // Copy child name from host.child_name
+        firma name_start: u32 = (*a).str_len sicut u32;
+        firma nbase: mensura = i * CTL_CHILD_NAME_CAP;
+        firma nlen: mensura = (*host).child_name_len[i];
+        per j in 0..nlen {
+            firma b: u8 = (*host).child_name[nbase + j];
+            firma _p = json_str_push(a, b);
+        }
+        firma name_node: u32 = ctl_new_str_slice(a, name_start, nlen sicut u32);
+        firma st_code: u8 = (*host).child_status[i];
+        mutabilis st_lit: mensura = 42; // "stopped"
+        si st_code eq CTL_STATUS_STARTING { st_lit = 40; }
+        si st_code eq CTL_STATUS_RUNNING { st_lit = 41; }
+        si st_code eq CTL_STATUS_FAILED { st_lit = 43; }
+        si st_code eq CTL_STATUS_RESTARTING { st_lit = 44; }
+        firma restarts: i64 = (*host).child_restarts[i];
+        firma uptime: i64 = (*host).child_uptime_us[i];
+
+        firma _c1 = ctl_obj_put(a, co, 19, name_node);
+        firma _c2 = ctl_obj_put(a, co, 20, ctl_new_str_lit(a, st_lit));
+        firma _c3 = ctl_obj_put(a, co, 21, json_new_i64(a, restarts));
+        firma _c4 = ctl_obj_put(a, co, 22, json_new_i64(a, uptime));
+        firma _ca = json_array_push(a, arr, co);
+    }
+    firma _7 = ctl_obj_put(a, data, 17, arr);
+
+    si (*st).has_setup_marker ne 0 {
+        firma sc: u8 = (*host).setup_complete;
+        firma _8 = ctl_obj_put(a, data, 18, json_new_bool(a, sc));
+    }
+
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_list_slots(
+    st: &mutabilis ControlState,
+    a: &mutabilis JsonArena,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma mask: u32 = (*st).fx_bypass_mask;
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 23, json_new_i64(a, 16));
+    firma _2 = ctl_obj_put(a, data, 24, json_new_i64(a, mask sicut i64));
+
+    firma arr: u32 = json_new_array(a);
+    per i in 0..16 {
+        firma so: u32 = json_new_object(a);
+        firma loaded: u8 = (*st).slot_loaded[i];
+        firma path_node: u32 = ctl_new_slot_path_node(st, a, i);
+        firma byp: u8 = ctl_bit_test(mask, i);
+        firma val_f32: f32 = (*st).fx_params[i];
+
+        firma _s1 = ctl_obj_put(a, so, 26, json_new_i64(a, i sicut i64));
+        firma _s2 = ctl_obj_put(a, so, 27, json_new_bool(a, loaded));
+        firma _s3 = ctl_obj_put(a, so, 28, path_node);
+        firma _s4 = ctl_obj_put(a, so, 29, json_new_bool(a, byp));
+        firma _s5 = ctl_obj_put(a, so, 30, json_new_f32(a, val_f32));
+        firma _sa = json_array_push(a, arr, so);
+    }
+    firma _3 = ctl_obj_put(a, data, 25, arr);
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_begin_load(
+    st: &mutabilis ControlState,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32,
+    is_synth: u8
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    mutabilis sn: u32 = JSON_NONE;
+    mutabilis pn: u32 = JSON_NONE;
+    si is_synth ne 0 {
+        sn = ctl_lookup_arg(a, obj, 26); // "slot"
+        pn = ctl_lookup_arg(a, obj, 28); // "path"
+    } aliter {
+        sn = ctl_obj_get(a, obj, 26);
+        pn = ctl_obj_get(a, obj, 28);
+    }
+    si sn eq JSON_NONE vel pn eq JSON_NONE {
+        si is_synth ne 0 { redde ctl_encode_err_lit(a, ver, id_node, 89); }
+        redde ctl_encode_err_lit(a, ver, id_node, 80);
+    }
+    si (*a).node_kind[sn sicut mensura] ne JSON_NUMBER vel (*a).node_kind[pn sicut mensura] ne JSON_STRING {
+        si is_synth ne 0 { redde ctl_encode_err_lit(a, ver, id_node, 89); }
+        redde ctl_encode_err_lit(a, ver, id_node, 80);
+    }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    si slot lt 0 vel slot ge 16 {
+        redde ctl_encode_err_lit(a, ver, id_node, 76);
+    }
+
+    // Save pending request for two-phase host stat/realpath resolution.
+    si is_synth ne 0 { (*st).pending_load = 2; } aliter { (*st).pending_load = 1; }
+    (*st).pending_slot = slot;
+
+    firma id_off: mensura = (*a).node_a[id_node sicut mensura] sicut mensura;
+    mutabilis id_len: mensura = (*a).node_b[id_node sicut mensura] sicut mensura;
+    si id_len gt CTL_PATH_CAP { id_len = CTL_PATH_CAP; }
+    per i in 0..id_len {
+        (*st).pending_id[i] = (*a).str_buf[id_off + i];
+    }
+    (*st).pending_id_len = id_len;
+
+    firma p_off: mensura = (*a).node_a[pn sicut mensura] sicut mensura;
+    mutabilis p_len: mensura = (*a).node_b[pn sicut mensura] sicut mensura;
+    si p_len gt CTL_PATH_CAP { p_len = CTL_PATH_CAP; }
+    per i in 0..p_len {
+        (*st).pending_raw_path[i] = (*a).str_buf[p_off + i];
+    }
+    (*st).pending_raw_path_len = p_len;
+
+    (*out).status = CTL_NEED_HOST_PATH;
+    redde 0;
+}
+
+// Phase 2 for load_fx / synth.load after host checks file existence and
+// canonicalizes path into a.inp[0..a.inp_len].
+functio control_finish_load(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    path_exists: u8
+) -> mensura {
+    firma _ro = ctl_reset_out(out);
+    firma ver: i64 = (*st).version;
+    firma kind: u8 = (*st).pending_load;
+    firma slot: i64 = (*st).pending_slot;
+    (*st).pending_load = 0;
+
+    // Preserve canonical path from a.inp[0..a.inp_len] before resetting arena nodes.
+    firma canon_len: mensura = (*a).inp_len;
+    (*a).str_len = 0;
+    (*a).node_count = 0;
+    (*a).elem_count = 0;
+    (*a).mem_count = 0;
+    (*a).out_len = 0;
+    (*a).err_len = 0;
+    (*a).has_err = 0;
+
+    // Reconstruct id_node from st.pending_id.
+    firma id_start: u32 = (*a).str_len sicut u32;
+    firma id_len: mensura = (*st).pending_id_len;
+    per i in 0..id_len {
+        firma b: u8 = (*st).pending_id[i];
+        firma _p = json_str_push(a, b);
+    }
+    firma id_node: u32 = ctl_new_str_slice(a, id_start, id_len sicut u32);
+
+    si path_exists eq 0 {
+        firma raw_start: u32 = (*a).str_len sicut u32;
+        firma raw_len: mensura = (*st).pending_raw_path_len;
+        per i in 0..raw_len {
+            firma b: u8 = (*st).pending_raw_path[i];
+            firma _p = json_str_push(a, b);
+        }
+        mutabilis pcode: mensura = 81; // "load_fx path does not exist: "
+        si kind eq 2 { pcode = 90; }   // "synth.load path does not exist: "
+        redde ctl_encode_err_prefix_slice(a, ver, id_node, pcode, raw_start, raw_len sicut u32);
+    }
+
+    si (*host).rt_running eq 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 75); // "demod-rt is not currently running"
+    }
+
+    // Copy canonical path into arena.str_buf.
+    firma cp_start: u32 = (*a).str_len sicut u32;
+    per i in 0..canon_len {
+        firma b: u8 = (*a).inp[i];
+        firma _p = json_str_push(a, b);
+    }
+    mutabilis is_synth: u8 = 0;
+    si kind eq 2 { is_synth = 1; }
+    firma _sl = ctl_set_slot_path(st, slot sicut mensura, a, cp_start, canon_len sicut u32, is_synth);
+    (*out).reconfigure_rt = 1;
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    firma _2 = ctl_obj_put(a, data, 28, ctl_new_str_slice(a, cp_start, canon_len sicut u32));
+    firma _3 = ctl_obj_put(a, data, 31, json_new_bool(a, 1));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_unload(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    // Handles unload_fx (is_synth=0) via ctl_obj_get.
+    firma ver: i64 = (*st).version;
+    firma sn: u32 = ctl_obj_get(a, obj, 26);
+    si sn eq JSON_NONE { redde ctl_encode_err_lit(a, ver, id_node, 82); }
+    si (*a).node_kind[sn sicut mensura] ne JSON_NUMBER { redde ctl_encode_err_lit(a, ver, id_node, 82); }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    si slot lt 0 vel slot ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 76); }
+    si (*host).rt_running eq 0 { redde ctl_encode_err_lit(a, ver, id_node, 75); }
+
+    firma _cl = ctl_clear_slot(st, slot sicut mensura);
+    (*out).reconfigure_rt = 1;
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    firma _2 = ctl_obj_put(a, data, 31, json_new_bool(a, 1));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_synth_unload(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma sn: u32 = ctl_lookup_arg(a, obj, 26);
+    si sn eq JSON_NONE { redde ctl_encode_err_lit(a, ver, id_node, 91); }
+    si (*a).node_kind[sn sicut mensura] ne JSON_NUMBER { redde ctl_encode_err_lit(a, ver, id_node, 91); }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    si slot lt 0 vel slot ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 76); }
+    si (*host).rt_running eq 0 { redde ctl_encode_err_lit(a, ver, id_node, 75); }
+
+    firma _cl = ctl_clear_slot(st, slot sicut mensura);
+    (*out).reconfigure_rt = 1;
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    firma _2 = ctl_obj_put(a, data, 31, json_new_bool(a, 1));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_bypass_fx(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma sn: u32 = ctl_obj_get(a, obj, 26);
+    firma on_n: u32 = ctl_obj_get(a, obj, 32);
+    si sn eq JSON_NONE vel on_n eq JSON_NONE {
+        redde ctl_encode_err_lit(a, ver, id_node, 83);
+    }
+    firma sk: u8 = (*a).node_kind[sn sicut mensura];
+    firma ok: u8 = (*a).node_kind[on_n sicut mensura];
+    si sk ne JSON_NUMBER vel (ok ne JSON_TRUE et ok ne JSON_FALSE) {
+        redde ctl_encode_err_lit(a, ver, id_node, 83);
+    }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    si slot lt 0 vel slot ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 76); }
+
+    mutabilis on_b: u8 = 0;
+    si ok eq JSON_TRUE { on_b = 1; }
+    firma p: u32 = ctl_bit_pow(slot sicut mensura);
+    firma cur_b: u8 = ctl_bit_test((*st).fx_bypass_mask, slot sicut mensura);
+    si on_b ne 0 et cur_b eq 0 {
+        (*st).fx_bypass_mask = (*st).fx_bypass_mask + p;
+    }
+    si on_b eq 0 et cur_b ne 0 {
+        (*st).fx_bypass_mask = (*st).fx_bypass_mask - p;
+    }
+    (*st).snapshot_dirty = 1;
+    (*out).snapshot_updated = 1;
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    mutabilis on_f: f32 = 0.0;
+    si on_b ne 0 { on_f = 1.0; }
+    firma _c = ctl_emit_cmd3(out, CMD_FX_BYPASS, slot sicut f32, on_f);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    firma _2 = ctl_obj_put(a, data, 32, json_new_bool(a, on_b));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_set_param(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma sn: u32 = ctl_obj_get(a, obj, 26);
+    firma ixn: u32 = ctl_obj_get(a, obj, 33);
+    firma vn: u32 = ctl_obj_get(a, obj, 30);
+    si sn eq JSON_NONE vel ixn eq JSON_NONE vel vn eq JSON_NONE {
+        redde ctl_encode_err_lit(a, ver, id_node, 84);
+    }
+    si (*a).node_kind[sn sicut mensura] ne JSON_NUMBER
+        vel (*a).node_kind[ixn sicut mensura] ne JSON_NUMBER
+        vel (*a).node_kind[vn sicut mensura] ne JSON_NUMBER {
+        redde ctl_encode_err_lit(a, ver, id_node, 84);
+    }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    firma idx: i64 = ctl_round_even_i64(ctl_node_to_f64(a, ixn));
+    firma val: f64 = ctl_node_to_f64(a, vn);
+    si slot lt 0 vel slot ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 76); }
+    si idx lt 0 vel idx ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 77); }
+
+    firma val_f32: f32 = val sicut f32;
+    (*st).fx_params[idx sicut mensura] = val_f32;
+    (*st).snapshot_dirty = 1;
+    (*out).snapshot_updated = 1;
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    firma _c = ctl_emit_cmd4(out, CMD_FX_PARAM, slot sicut f32, idx sicut f32, val_f32);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    firma _2 = ctl_obj_put(a, data, 33, json_new_i64(a, idx));
+    firma _3 = ctl_obj_put(a, data, 30, json_new_f64(a, val));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_set_bpm(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma bn: u32 = ctl_obj_get(a, obj, 34);
+    si bn eq JSON_NONE { redde ctl_encode_err_lit(a, ver, id_node, 85); }
+    si (*a).node_kind[bn sicut mensura] ne JSON_NUMBER { redde ctl_encode_err_lit(a, ver, id_node, 85); }
+    firma bpm: f64 = ctl_node_to_f64(a, bn);
+    si bpm le 0.0 { redde ctl_encode_err_lit(a, ver, id_node, 86); }
+
+    firma bpm_f32: f32 = bpm sicut f32;
+    (*st).tempo_bpm = bpm_f32;
+    (*st).snapshot_dirty = 1;
+    (*out).snapshot_updated = 1;
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    firma _c = ctl_emit_cmd2(out, CMD_SET_BPM, bpm_f32);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 34, json_new_f64(a, bpm));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_set_gain(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma gn: u32 = ctl_obj_get(a, obj, 35);
+    si gn eq JSON_NONE { redde ctl_encode_err_lit(a, ver, id_node, 87); }
+    si (*a).node_kind[gn sicut mensura] ne JSON_NUMBER { redde ctl_encode_err_lit(a, ver, id_node, 87); }
+    firma gain: f64 = ctl_node_to_f64(a, gn);
+    si gain lt 0.0 { redde ctl_encode_err_lit(a, ver, id_node, 88); }
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    firma _c = ctl_emit_cmd2(out, CMD_SET_GAIN, gain sicut f32);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 35, json_new_f64(a, gain));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_synth_mode(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma mn: u32 = ctl_lookup_arg(a, obj, 36);
+    si mn eq JSON_NONE { redde ctl_encode_err_lit(a, ver, id_node, 92); }
+    si (*a).node_kind[mn sicut mensura] ne JSON_STRING { redde ctl_encode_err_lit(a, ver, id_node, 92); }
+
+    firma m_off: u32 = (*a).node_a[mn sicut mensura];
+    firma m_len: u32 = (*a).node_b[mn sicut mensura];
+    mutabilis mode_v: i64 = -1;
+    si ctl_str_eq_lit(a, m_off, m_len, 45) ne 0 { mode_v = 0; }      // "sum"
+    aliter {
+        si ctl_str_eq_lit(a, m_off, m_len, 46) ne 0 { mode_v = 1; }  // "dry"
+        aliter {
+            si ctl_str_eq_lit(a, m_off, m_len, 47) ne 0 vel ctl_str_eq_lit(a, m_off, m_len, 48) ne 0 {
+                mode_v = 2; // "synth-only" or "synth"
+            }
+        }
+    }
+    si mode_v lt 0 { redde ctl_encode_err_lit(a, ver, id_node, 92); }
+
+    (*st).synth_mix_mode = mode_v sicut u32;
+    (*st).snapshot_dirty = 1;
+    (*out).snapshot_updated = 1;
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    firma _c = ctl_emit_cmd2(out, CMD_SET_MIX_MODE, mode_v sicut f32);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 36, json_new_i64(a, mode_v));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_synth_gain(
+    st: &mutabilis ControlState,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma vn: u32 = ctl_lookup_arg(a, obj, 30);
+    si vn eq JSON_NONE { redde ctl_encode_err_lit(a, ver, id_node, 93); }
+    si (*a).node_kind[vn sicut mensura] ne JSON_NUMBER { redde ctl_encode_err_lit(a, ver, id_node, 93); }
+    firma g: f64 = ctl_node_to_f64(a, vn);
+    si g lt 0.0 vel g gt 1.0 { redde ctl_encode_err_lit(a, ver, id_node, 93); }
+
+    (*st).synth_gain = g sicut f32;
+    (*st).snapshot_dirty = 1;
+    (*out).snapshot_updated = 1;
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 30, json_new_f64(a, g));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_note_on(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma sn: u32 = ctl_lookup_arg(a, obj, 26);
+    firma nn: u32 = ctl_lookup_arg(a, obj, 37);
+    firma vn: u32 = ctl_lookup_arg(a, obj, 38);
+    si sn eq JSON_NONE vel nn eq JSON_NONE vel vn eq JSON_NONE {
+        redde ctl_encode_err_lit(a, ver, id_node, 94);
+    }
+    si (*a).node_kind[sn sicut mensura] ne JSON_NUMBER
+        vel (*a).node_kind[nn sicut mensura] ne JSON_NUMBER
+        vel (*a).node_kind[vn sicut mensura] ne JSON_NUMBER {
+        redde ctl_encode_err_lit(a, ver, id_node, 94);
+    }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    firma note: i64 = ctl_round_even_i64(ctl_node_to_f64(a, nn));
+    firma vel: i64 = ctl_round_even_i64(ctl_node_to_f64(a, vn));
+    si slot lt 0 vel slot ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 76); }
+    si note lt 0 vel note gt 127 { redde ctl_encode_err_lit(a, ver, id_node, 78); }
+    si vel lt 1 vel vel gt 127 { redde ctl_encode_err_lit(a, ver, id_node, 79); }
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    firma _c = ctl_emit_cmd4(out, CMD_NOTE_ON, slot sicut f32, note sicut f32, vel sicut f32);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    firma _2 = ctl_obj_put(a, data, 37, json_new_i64(a, note));
+    firma _3 = ctl_obj_put(a, data, 38, json_new_i64(a, vel));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_note_off(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma sn: u32 = ctl_lookup_arg(a, obj, 26);
+    firma nn: u32 = ctl_lookup_arg(a, obj, 37);
+    si sn eq JSON_NONE vel nn eq JSON_NONE {
+        redde ctl_encode_err_lit(a, ver, id_node, 95);
+    }
+    si (*a).node_kind[sn sicut mensura] ne JSON_NUMBER
+        vel (*a).node_kind[nn sicut mensura] ne JSON_NUMBER {
+        redde ctl_encode_err_lit(a, ver, id_node, 95);
+    }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    firma note: i64 = ctl_round_even_i64(ctl_node_to_f64(a, nn));
+    si slot lt 0 vel slot ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 76); }
+    si note lt 0 vel note gt 127 { redde ctl_encode_err_lit(a, ver, id_node, 78); }
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    firma _c = ctl_emit_cmd3(out, CMD_NOTE_OFF, slot sicut f32, note sicut f32);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    firma _2 = ctl_obj_put(a, data, 37, json_new_i64(a, note));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_all_notes_off(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma sn: u32 = ctl_lookup_arg(a, obj, 26);
+    si sn eq JSON_NONE { redde ctl_encode_err_lit(a, ver, id_node, 96); }
+    si (*a).node_kind[sn sicut mensura] ne JSON_NUMBER { redde ctl_encode_err_lit(a, ver, id_node, 96); }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    si slot lt 0 vel slot ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 76); }
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    firma _c = ctl_emit_cmd2(out, CMD_ALL_NOTES_OFF, slot sicut f32);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_slot_gain(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma sn: u32 = ctl_obj_get(a, obj, 26);
+    firma gn: u32 = ctl_obj_get(a, obj, 35);
+    si sn eq JSON_NONE vel gn eq JSON_NONE { redde ctl_encode_err_lit(a, ver, id_node, 97); }
+    si (*a).node_kind[sn sicut mensura] ne JSON_NUMBER vel (*a).node_kind[gn sicut mensura] ne JSON_NUMBER {
+        redde ctl_encode_err_lit(a, ver, id_node, 97);
+    }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    firma gain: f64 = ctl_node_to_f64(a, gn);
+    si slot lt 0 vel slot ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 76); }
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    firma gf: f32 = gain sicut f32;
+    (*st).slot_gain[slot sicut mensura] = gf;
+    firma _c = ctl_emit_cmd3(out, CMD_SLOT_GAIN, slot sicut f32, gf);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    firma _2 = ctl_obj_put(a, data, 35, json_new_f64(a, gain));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_slot_pan(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma sn: u32 = ctl_obj_get(a, obj, 26);
+    firma pn: u32 = ctl_obj_get(a, obj, 39);
+    si sn eq JSON_NONE vel pn eq JSON_NONE { redde ctl_encode_err_lit(a, ver, id_node, 98); }
+    si (*a).node_kind[sn sicut mensura] ne JSON_NUMBER vel (*a).node_kind[pn sicut mensura] ne JSON_NUMBER {
+        redde ctl_encode_err_lit(a, ver, id_node, 98);
+    }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    firma pan: f64 = ctl_node_to_f64(a, pn);
+    si slot lt 0 vel slot ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 76); }
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    firma pf: f32 = pan sicut f32;
+    (*st).slot_pan[slot sicut mensura] = pf;
+    firma _c = ctl_emit_cmd3(out, CMD_SLOT_PAN, slot sicut f32, pf);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    firma _2 = ctl_obj_put(a, data, 39, json_new_f64(a, pan));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_slot_mute(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma sn: u32 = ctl_obj_get(a, obj, 26);
+    firma on_n: u32 = ctl_obj_get(a, obj, 32);
+    si sn eq JSON_NONE vel on_n eq JSON_NONE { redde ctl_encode_err_lit(a, ver, id_node, 99); }
+    firma sk: u8 = (*a).node_kind[sn sicut mensura];
+    firma ok: u8 = (*a).node_kind[on_n sicut mensura];
+    si sk ne JSON_NUMBER vel (ok ne JSON_TRUE et ok ne JSON_FALSE) {
+        redde ctl_encode_err_lit(a, ver, id_node, 99);
+    }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    si slot lt 0 vel slot ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 76); }
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    mutabilis on_b: u8 = 0;
+    mutabilis on_f: f32 = 0.0;
+    si ok eq JSON_TRUE { on_b = 1; on_f = 1.0; }
+    (*st).slot_mute[slot sicut mensura] = on_b;
+    firma _c = ctl_emit_cmd3(out, CMD_SLOT_MUTE, slot sicut f32, on_f);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    firma _2 = ctl_obj_put(a, data, 32, json_new_bool(a, on_b));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+functio ctl_op_slot_solo(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut,
+    obj: u32,
+    id_node: u32
+) -> mensura {
+    firma ver: i64 = (*st).version;
+    firma sn: u32 = ctl_obj_get(a, obj, 26);
+    firma on_n: u32 = ctl_obj_get(a, obj, 32);
+    si sn eq JSON_NONE vel on_n eq JSON_NONE { redde ctl_encode_err_lit(a, ver, id_node, 100); }
+    firma sk: u8 = (*a).node_kind[sn sicut mensura];
+    firma ok: u8 = (*a).node_kind[on_n sicut mensura];
+    si sk ne JSON_NUMBER vel (ok ne JSON_TRUE et ok ne JSON_FALSE) {
+        redde ctl_encode_err_lit(a, ver, id_node, 100);
+    }
+    firma slot: i64 = ctl_round_even_i64(ctl_node_to_f64(a, sn));
+    si slot lt 0 vel slot ge 16 { redde ctl_encode_err_lit(a, ver, id_node, 76); }
+
+    si (*host).cmd_ring_full ne 0 {
+        redde ctl_encode_err_lit(a, ver, id_node, 74);
+    }
+    mutabilis on_b: u8 = 0;
+    mutabilis on_f: f32 = 0.0;
+    si ok eq JSON_TRUE { on_b = 1; on_f = 1.0; }
+    (*st).slot_solo[slot sicut mensura] = on_b;
+    firma _c = ctl_emit_cmd3(out, CMD_SLOT_SOLO, slot sicut f32, on_f);
+
+    firma data: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, data, 26, json_new_i64(a, slot));
+    firma _2 = ctl_obj_put(a, data, 32, json_new_bool(a, on_b));
+    redde ctl_encode_ok(a, ver, id_node, data);
+}
+
+// ============================================================================
+// Top-level dispatch entry point
+// ============================================================================
+
+functio control_dispatch(
+    st: &mutabilis ControlState,
+    host: &mutabilis HostInput,
+    a: &mutabilis JsonArena,
+    out: &mutabilis ControlOut
+) -> mensura {
+    firma _ro = ctl_reset_out(out);
+    firma ver: i64 = (*st).version;
+
+    firma root: u32 = json_parse(a);
+    si root eq JSON_NONE {
+        // Parse error -> {"v":1,"id":"","ok":false,"err":"parse: <err_buf>"}
+        firma empty_id: u32 = ctl_new_str_slice(a, 0, 0);
+        firma start: u32 = (*a).str_len sicut u32;
+        firma plen: u32 = ctl_push_lit(a, 70); // "parse: "
+        firma elen: mensura = (*a).err_len;
+        per i in 0..elen {
+            firma b: u8 = (*a).err_buf[i];
+            firma _p = json_str_push(a, b);
+        }
+        firma en: u32 = ctl_new_str_slice(a, start, plen + (elen sicut u32));
+        redde ctl_encode_err(a, ver, empty_id, en);
+    }
+
+    si (*a).node_kind[root sicut mensura] ne JSON_OBJECT {
+        firma empty_id: u32 = ctl_new_str_slice(a, 0, 0);
+        redde ctl_encode_err_lit(a, ver, empty_id, 71); // "request must be a JSON object"
+    }
+
+    // Echo id iff string, else "".
+    mutabilis id_node: u32 = ctl_new_str_slice(a, 0, 0);
+    firma raw_id: u32 = ctl_obj_get(a, root, 2); // "id"
+    si raw_id ne JSON_NONE {
+        si (*a).node_kind[raw_id sicut mensura] eq JSON_STRING {
+            id_node = raw_id;
+        }
+    }
+
+    // (lookupKey "op" obj <|> lookupKey "verb" obj) >>= asString
+    mutabilis op_node: u32 = ctl_obj_get(a, root, 6); // "op"
+    si op_node eq JSON_NONE {
+        op_node = ctl_obj_get(a, root, 7); // "verb"
+    }
+    si op_node eq JSON_NONE {
+        redde ctl_encode_err_lit(a, ver, id_node, 72); // "missing op"
+    }
+    si (*a).node_kind[op_node sicut mensura] ne JSON_STRING {
+        redde ctl_encode_err_lit(a, ver, id_node, 72);
+    }
+
+    firma op_off: u32 = (*a).node_a[op_node sicut mensura];
+    firma op_len: u32 = (*a).node_b[op_node sicut mensura];
+
+    si ctl_str_eq_lit(a, op_off, op_len, 50) ne 0 { // "ping"
+        si (*host).cmd_ring_full ne 0 {
+            redde ctl_encode_err_lit(a, ver, id_node, 74);
+        }
+        firma _c = ctl_emit_cmd1(out, CMD_PING);
+        firma data: u32 = json_new_object(a);
+        firma _1 = ctl_obj_put(a, data, 9, json_new_bool(a, 1));
+        firma _2 = ctl_obj_put(a, data, 10, json_new_bool(a, 1));
+        redde ctl_encode_ok(a, ver, id_node, data);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 51) ne 0 { // "get_health"
+        redde ctl_op_get_health(st, host, a, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 52) ne 0 { // "list_slots"
+        redde ctl_op_list_slots(st, a, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 53) ne 0 { // "load_fx"
+        redde ctl_begin_load(st, a, out, root, id_node, 0);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 54) ne 0 { // "unload_fx"
+        redde ctl_op_unload(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 55) ne 0 { // "bypass_fx"
+        redde ctl_op_bypass_fx(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 56) ne 0 { // "set_param"
+        redde ctl_op_set_param(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 57) ne 0 { // "set_bpm"
+        redde ctl_op_set_bpm(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 58) ne 0 { // "set_gain"
+        redde ctl_op_set_gain(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 59) ne 0 { // "synth.load"
+        redde ctl_begin_load(st, a, out, root, id_node, 1);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 60) ne 0 { // "synth.unload"
+        redde ctl_op_synth_unload(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 61) ne 0 { // "synth.mode"
+        redde ctl_op_synth_mode(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 62) ne 0 { // "synth.gain"
+        redde ctl_op_synth_gain(st, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 63) ne 0 { // "synth.note_on"
+        redde ctl_op_note_on(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 64) ne 0 { // "synth.note_off"
+        redde ctl_op_note_off(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 65) ne 0 { // "synth.all_notes_off"
+        redde ctl_op_all_notes_off(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 66) ne 0 { // "set_slot_gain"
+        redde ctl_op_slot_gain(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 67) ne 0 { // "set_slot_pan"
+        redde ctl_op_slot_pan(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 68) ne 0 { // "set_slot_mute"
+        redde ctl_op_slot_mute(st, host, a, out, root, id_node);
+    }
+    si ctl_str_eq_lit(a, op_off, op_len, 69) ne 0 { // "set_slot_solo"
+        redde ctl_op_slot_solo(st, host, a, out, root, id_node);
+    }
+
+    redde ctl_encode_err_prefix_slice(a, ver, id_node, 73, op_off, op_len); // "unknown op: "
+}
+
+// Encode current shadow snapshot state as JSON into arena.out_buf (for testing / inspection).
+functio control_encode_snapshot(st: &mutabilis ControlState, a: &mutabilis JsonArena) -> mensura {
+    firma _r = json_reset(a);
+    firma obj: u32 = json_new_object(a);
+    firma _1 = ctl_obj_put(a, obj, 101, json_new_i64(a, (*st).snapshot_dirty sicut i64));
+    firma _2 = ctl_obj_put(a, obj, 102, json_new_i64(a, (*st).midi_note));
+    firma _3 = ctl_obj_put(a, obj, 34, json_new_f64(a, (*st).tempo_bpm sicut f64));
+    firma _4 = ctl_obj_put(a, obj, 24, json_new_i64(a, (*st).fx_bypass_mask sicut i64));
+    firma arr: u32 = json_new_array(a);
+    per i in 0..16 {
+        firma v: f64 = (*st).fx_params[i] sicut f64;
+        firma _p = json_array_push(a, arr, json_new_f64(a, v));
+    }
+    firma _5 = ctl_obj_put(a, obj, 103, arr);
+    firma _6 = ctl_obj_put(a, obj, 104, json_new_i64(a, (*st).synth_mix_mode sicut i64));
+    firma _7 = ctl_obj_put(a, obj, 105, json_new_f64(a, (*st).synth_gain sicut f64));
+    redde json_encode(a, obj);
+}
