@@ -516,8 +516,14 @@ python3 tests/run-control-tests.py --bin build/control-test
 python3 tests/run-supervisor-tests.py --bin build/supervisor-test
 python3 tests/run-ulation-tests.py --bin build/ulation-test
 
-# Run golden harness in differential mode (all 14 core sessions):
+python3 tests/run-marketplace-tests.py --bin build/marketplace-test
+python3 tests/run-bt-midi-tests.py --bin build/bt-midi-test
+
+# Run golden harness in differential mode (all 16 sessions):
 make check-differential
+
+# Optional: build with BLE-MIDI enabled (links -ldemod_bt; off by default):
+make build-from-generated CC=gcc BT_MIDI=1
 
 # Regenerate & verify generated/*.gen.c on an x86-64 host with exsc:
 make sync-generated
@@ -527,16 +533,17 @@ make check-generated
 make build-from-generated CC='riscv64-linux-gnu-gcc -static'
 ```
 
-### MVP stubs & documented divergences
+### Ported subsystems & documented divergences
 
-- **Remaining stubs (logged clearly on startup; full ports follow):**
-  - **Marketplace bridge** (`--marketplace`, `11-marketplace-online`, `12-marketplace-offline`): CLI flags parsed and validated; HTTP bridge and `/demod-mkt-shm` not yet ported.
-  - **BLE-MIDI** (`--bt-midi`, `13-bt-midi-disabled`): logged and ignored, matching the Nix-built Haskell orchestrator (`--flag=-bt-midi`).
-- **Documented divergences from Haskell (in `supervisor.exsc`):**
-  1. Reconfigure resets `backoff_ms` to `restart_base_ms` alongside `restarts=0` (repeated reconfigures stay at 200 ms instead of doubling 400/800/1600 ms).
-  2. Launch failure (exit 200–204) never enters `Running`, so `uptime_us` stays `0`.
-  3. `get_health` reports live `uptime_us` while `Running` instead of `0`.
-- **Differential mode (`capture.py --differential --core-only`):** compares control replies as parsed JSON values (normalizing `children[*].uptime_us`), ignores `log:`/`final-log:` wording, and compares all other wire artifacts (`rt-log`, `rt-cmds`, SHM dumps, socket mode, exit status, after-exit cleanup) strictly.
+- **All Haskell orchestrator subsystems are now ported:**
+  - JSON codec (`src/json.exsc`), control-op dispatch & router/slot shadow state (`src/control.exsc`), child argv builder (`src/argv.exsc`), supervisor (`src/supervisor.exsc`), Ulation YIN pitch detection & `--synth` note tracker (`src/ulation.exsc`), Marketplace bridge publisher (`src/marketplace.exsc`), and BLE-MIDI bridge (`src/bt_midi.exsc`, compiled behind `BT_MIDI=1`, off by default to match Haskell's Nix build).
+- **Documented divergences from Haskell:**
+  1. (`supervisor.exsc`) Reconfigure resets `backoff_ms` to `restart_base_ms` alongside `restarts=0` (repeated reconfigures stay at 200 ms instead of doubling 400/800/1600 ms).
+  2. (`supervisor.exsc`) Launch failure (exit 200–204) never enters `Running`, so `uptime_us` stays `0`.
+  3. (`supervisor.exsc`) `get_health` reports live `uptime_us` while `Running` instead of `0`.
+  4. (`marketplace.exsc` / C host) Offline `offline.reason` uses POSIX `strerror(errno)` (e.g. `"connect failed: Connection refused"`) rather than Haskell's `Network.Socket.connect` exception text.
+  5. (`marketplace.exsc` / C host) External subprocess helpers (`demod-pairing-code` / `qrencode`) are not spawned by the C host yet; `mkt_set_pairing_code` and URI encoding live in pure Exsecutor ready for wiring when a pairing-code binary is deployed.
+- **Differential mode (`capture.py --differential`):** runs all 16 sessions; compares control replies as parsed JSON values (normalizing `children[*].uptime_us`), normalizes `offline.reason` to `<REASON>` (requiring a non-empty string) and `payload_len` on `payload_type=6` offline payloads, ignores `log:`/`final-log:` wording, and compares all other wire artifacts (`rt-log`, `rt-cmds`, SHM dumps, online marketplace payload byte-for-byte, socket mode, exit status, after-exit cleanup) strictly.
 
 ## Ulation pitch detection and `--synth` note tracker
 
@@ -564,3 +571,15 @@ syscalls, zero heap allocation, <= 6 parameters per function):
   `ul_f64_16` to stay within Exsecutor's `EXS-E0308` literal digit limit) match
   IEEE-754 double reference values across all 362 test cases and match Haskell
   goldens `10-ulation-pitch` and `16-synth-note-tracker` byte-for-byte.
+
+
+## Marketplace bridge & BT-MIDI
+
+- **Marketplace (`src/marketplace.exsc` + C11 host plumbing):**
+  - Pure Exsecutor owns bridge URL parsing (`http://<host>[:<port>][<basePath>]`), HTTP/1.1 GET request formatting, header/body splitting, the 5-endpoint polling state machine (`/v1/pairing/status`, `/v1/capabilities`, `/v1/slots`, `/v1/events?limit=24`, `/v1/effects/manifest`), offline grace-window transitions (`"degraded"` vs `"offline"`), pairing URI percent-encoding, and sorted-key JSON snapshot encoding for payload types `4` (online) and `6` (offline) via `json.exsc`.
+  - `hospes_orchestrator.c` supplies only syscall plumbing: `/demod-mkt-shm` (65536 bytes, mode `0660`, atomic seqlock generation writes matching `demod_marketplace_shm.h`), a non-blocking TCP HTTP/1.1 client integrated into the single `poll()` loop (with `SO_ERROR` connect checks and 2 s per-request timeout), and local library/manifest/catalog file reads.
+  - Passes `11-marketplace-online` (byte-exact payload) and `12-marketplace-offline` in `capture.py --differential`, plus 7/7 host-less unit tests (`tests/run-marketplace-tests.py`) across x86-64 C, freestanding `fasmg` (syscall audit clean), and `riscv64` under `qemu-riscv64`.
+- **BLE-MIDI (`src/bt_midi.exsc` + optional `BT_MIDI=1` host wiring):**
+  - Pure Exsecutor mirrors `DeMoD.BT.Bridge`: 100 Hz router state diffing and MIDI wire encoding for 14-bit pitch wheel (ch 16, ±2 semitones), FX param CC #0 (ch 1..16), FX bypass CC #127 (ch 1..16), and tempo Program Change (ch 1, clamped 0..127).
+  - Default builds (`BT_MIDI=0`) match Haskell's Nix build and pass `13-bt-midi-disabled` verbatim (`--bt-midi requested but built without bt-midi flag; ignoring`).
+  - `make BT_MIDI=1` compiles with `-DDEMOD_BT_MIDI` and links `-ldemod_bt` (calling `demod_bt_midi_start`, `demod_bt_midi_send`, `demod_bt_midi_stop`). Verified end-to-end with `tests/stub_demod_bt.c` and `tests/run-bt-midi-host-test.py`, plus 29/29 host-less unit tests (`tests/run-bt-midi-tests.py`) across x86-64 C, freestanding `fasmg` (syscall audit clean), and `riscv64` under `qemu-riscv64`.

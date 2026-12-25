@@ -23,7 +23,11 @@
 #define _GNU_SOURCE
 #endif
 
+#include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
+#include <netdb.h>
+#include <netinet/in.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <poll.h>
@@ -85,6 +89,19 @@
 
 #define NT_EVT_NOTE_ON  1u
 #define NT_EVT_NOTE_OFF 2u
+
+#define MKT_SHM_SIZE        65536u
+#define MKT_PAYLOAD_MAX     (MKT_SHM_SIZE - 64u)
+#define MKT_PHASE_IDLE      0u
+#define MKT_ACT_NONE        0u
+#define MKT_ACT_HTTP_GET    1u
+#define MKT_ACT_PUBLISH     2u
+
+#ifdef DEMOD_BT_MIDI
+extern int  demod_bt_midi_start(const char *device_name);
+extern int  demod_bt_midi_send(const uint8_t *bytes, unsigned len);
+extern void demod_bt_midi_stop(void);
+#endif
 
 /* ---- Exsecutor C-backend exported functions ---------------------------- */
 
@@ -204,6 +221,42 @@ extern uint64_t exs_orch_nt_out_slot(unsigned char *out, uint64_t idx);
 extern uint64_t exs_orch_nt_out_note(unsigned char *out, uint64_t idx);
 extern uint64_t exs_orch_nt_out_vel(unsigned char *out, uint64_t idx);
 
+/* Marketplace bridge functions */
+extern uint64_t exs_orch_mkt_init(unsigned char *st, uint64_t poll_ms,
+                                  uint64_t offline_ms, uint64_t ttl_sec,
+                                  uint64_t pairing_enabled);
+extern uint64_t exs_orch_mkt_url_clear(unsigned char *st);
+extern uint64_t exs_orch_mkt_url_push(unsigned char *st, uint64_t b);
+extern uint64_t exs_orch_mkt_url_finalize(unsigned char *st);
+extern uint64_t exs_orch_mkt_host_len(unsigned char *st);
+extern uint64_t exs_orch_mkt_host_byte(unsigned char *st, uint64_t idx);
+extern uint64_t exs_orch_mkt_port_len(unsigned char *st);
+extern uint64_t exs_orch_mkt_port_byte(unsigned char *st, uint64_t idx);
+extern uint64_t exs_orch_mkt_req_len(unsigned char *st);
+extern uint64_t exs_orch_mkt_req_byte(unsigned char *st, uint64_t idx);
+extern uint64_t exs_orch_mkt_phase(unsigned char *st);
+extern uint64_t exs_orch_mkt_payload_type(unsigned char *st);
+extern uint64_t exs_orch_mkt_next_poll_us(unsigned char *st);
+extern uint64_t exs_orch_mkt_req_deadline_us(unsigned char *st);
+extern uint64_t exs_orch_mkt_cycle_init(unsigned char *st, unsigned char *a);
+extern uint64_t exs_orch_mkt_add_library_effect(unsigned char *st, unsigned char *a);
+extern uint64_t exs_orch_mkt_set_local_manifest(unsigned char *st, unsigned char *a,
+                                                uint64_t exists);
+extern uint64_t exs_orch_mkt_set_catalog(unsigned char *st, unsigned char *a,
+                                         uint64_t exists);
+extern uint64_t exs_orch_mkt_cycle_start_http(unsigned char *st, unsigned char *a,
+                                              uint64_t now_us);
+extern uint64_t exs_orch_mkt_on_http_response(unsigned char *st, unsigned char *a,
+                                              uint64_t ok, uint64_t now_us);
+
+/* BT-MIDI bridge functions */
+extern uint64_t exs_orch_bt_init(unsigned char *st);
+extern uint64_t exs_orch_bt_step_from_ctl(unsigned char *st, unsigned char *ctl,
+                                          unsigned char *out);
+extern uint64_t exs_orch_bt_out_count(unsigned char *out);
+extern uint64_t exs_orch_bt_out_len(unsigned char *out, uint64_t idx);
+extern uint64_t exs_orch_bt_out_byte(unsigned char *out, uint64_t idx, uint64_t bidx);
+
 /* ---- Exsecutor abort hook ---------------------------------------------- */
 
 int exsrt_abortus(unsigned kind);
@@ -228,6 +281,12 @@ static _Alignas(16) unsigned char g_arena[262144];
 static _Alignas(16) unsigned char g_ul[65536];
 static _Alignas(16) unsigned char g_nt[1024];
 static _Alignas(16) unsigned char g_nt_out[1024];
+static _Alignas(16) unsigned char g_mkt[8192];
+static _Alignas(16) unsigned char g_mkt_arena[262144];
+#ifdef DEMOD_BT_MIDI
+static _Alignas(16) unsigned char g_bt[1024];
+static _Alignas(16) unsigned char g_bt_out[1024];
+#endif
 
 /* ---- CLI configuration ------------------------------------------------- */
 
@@ -248,6 +307,17 @@ typedef struct {
     bool        bt_midi_enable;
     const char *bt_midi_name;
     bool        marketplace_enable;
+    const char *mkt_bridge_url;
+    const char *mkt_shm_name;
+    int64_t     mkt_poll_ms;
+    int64_t     mkt_offline_ms;
+    const char *mkt_library_dir;
+    const char *mkt_manifest_path;
+    const char *mkt_catalog_file;
+    const char *mkt_pairing_code_bin;
+    const char *mkt_pairing_code_file;
+    int64_t     mkt_pairing_ttl_sec;
+    const char *mkt_qrencode_bin;
 } CliConfig;
 
 static void print_usage(void)
@@ -267,10 +337,10 @@ static void print_usage(void)
         "  --control-socket PATH     UDS for external clients (disabled by default)",
         "  --data-dir PATH           persistent DeMoD data root (default: /var/lib/demod)",
         "  --setup-marker PATH       first-boot completion marker path",
-        "  --synth                   drive Faust instruments from detected pitch (MVP stub)",
-        "  --bt-midi                 BLE-MIDI bridge (disabled/ignored)",
+        "  --synth                   drive Faust instruments from detected pitch",
+        "  --bt-midi                 enable BLE-MIDI bridge (requires BT_MIDI=1 build)",
         "  --bt-midi-name NAME       BLE-MIDI advertised local name",
-        "  --marketplace             enable marketplace bridge (MVP stub)",
+        "  --marketplace             enable marketplace bridge snapshot publisher",
         "  --help                    show this help",
         ""
     };
@@ -308,6 +378,17 @@ static int parse_cli(int argc, char **argv, CliConfig *cfg)
     cfg->shutdown_timeout_ms = 5000;
     cfg->data_dir = "/var/lib/demod";
     cfg->bt_midi_name = "DeMoD Guitar";
+    cfg->mkt_bridge_url = "http://127.0.0.1:7635";
+    cfg->mkt_shm_name = "/demod-mkt-shm";
+    cfg->mkt_poll_ms = 1000;
+    cfg->mkt_offline_ms = 5000;
+    cfg->mkt_library_dir = "/var/lib/demod/library";
+    cfg->mkt_manifest_path = "/var/lib/demod/market/install-manifest.json";
+    cfg->mkt_catalog_file = NULL;
+    cfg->mkt_pairing_code_bin = "demod-pairing-code";
+    cfg->mkt_pairing_code_file = "/var/lib/demod/market/pairing-code.json";
+    cfg->mkt_pairing_ttl_sec = 600;
+    cfg->mkt_qrencode_bin = NULL;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -348,7 +429,7 @@ static int parse_cli(int argc, char **argv, CliConfig *cfg)
                 return -1;
             }
             const char *v = argv[++i];
-            int64_t tmp = 0;
+            /* parse option value */
             if (strcmp(a, "--rt-binary") == 0) {
                 cfg->rt_binary = v;
             } else if (strcmp(a, "--rt-core") == 0) {
@@ -375,12 +456,29 @@ static int parse_cli(int argc, char **argv, CliConfig *cfg)
                 cfg->setup_marker = v;
             } else if (strcmp(a, "--bt-midi-name") == 0) {
                 cfg->bt_midi_name = v;
-            } else if (strcmp(a, "--marketplace-poll-ms") == 0 ||
-                       strcmp(a, "--marketplace-offline-ms") == 0 ||
-                       strcmp(a, "--marketplace-pairing-ttl-sec") == 0) {
-                if (!parse_int_arg(a, v, &tmp)) return -1;
+            } else if (strcmp(a, "--marketplace-bridge-url") == 0) {
+                cfg->mkt_bridge_url = v;
+            } else if (strcmp(a, "--marketplace-shm-name") == 0) {
+                cfg->mkt_shm_name = v;
+            } else if (strcmp(a, "--marketplace-poll-ms") == 0) {
+                if (!parse_int_arg(a, v, &cfg->mkt_poll_ms)) return -1;
+            } else if (strcmp(a, "--marketplace-offline-ms") == 0) {
+                if (!parse_int_arg(a, v, &cfg->mkt_offline_ms)) return -1;
+            } else if (strcmp(a, "--marketplace-library-dir") == 0) {
+                cfg->mkt_library_dir = v;
+            } else if (strcmp(a, "--marketplace-manifest") == 0) {
+                cfg->mkt_manifest_path = v;
+            } else if (strcmp(a, "--marketplace-catalog-file") == 0) {
+                cfg->mkt_catalog_file = v;
+            } else if (strcmp(a, "--marketplace-pairing-code-bin") == 0) {
+                cfg->mkt_pairing_code_bin = v;
+            } else if (strcmp(a, "--marketplace-pairing-code-file") == 0) {
+                cfg->mkt_pairing_code_file = v;
+            } else if (strcmp(a, "--marketplace-pairing-ttl-sec") == 0) {
+                if (!parse_int_arg(a, v, &cfg->mkt_pairing_ttl_sec)) return -1;
+            } else if (strcmp(a, "--marketplace-qrencode-bin") == 0) {
+                cfg->mkt_qrencode_bin = v;
             }
-            /* Other --marketplace-* string flags accepted as no-ops in MVP */
         } else {
             fprintf(stderr, "unknown option: %s\n", a);
             return -1;
@@ -1214,6 +1312,384 @@ static void drain_signals(void)
 
 /* ---- Main -------------------------------------------------------------- */
 
+
+/* ---- Marketplace SHM & non-blocking HTTP/1.1 client -------------------- */
+
+typedef struct {
+    _Atomic uint32_t generation;
+    uint32_t payload_type;
+    uint32_t payload_len;
+    uint32_t _reserved;
+    uint8_t  payload[MKT_PAYLOAD_MAX];
+} MktShmHeader;
+
+typedef enum {
+    MKT_SOCK_NONE = 0,
+    MKT_SOCK_CONNECTING,
+    MKT_SOCK_WRITING,
+    MKT_SOCK_READING
+} MktSockState;
+
+static int           g_mkt_shm_fd = -1;
+static MktShmHeader *g_mkt_shm = NULL;
+static char          g_mkt_shm_name[64];
+static bool          g_mkt_active = false;
+
+static int           g_mkt_sock_fd = -1;
+static MktSockState  g_mkt_sock_state = MKT_SOCK_NONE;
+static uint8_t       g_mkt_req[512];
+static size_t        g_mkt_req_len = 0;
+static size_t        g_mkt_req_pos = 0;
+static uint8_t       g_mkt_resp[JSON_MAX_INP];
+static size_t        g_mkt_resp_len = 0;
+
+static bool mkt_shm_create(const char *name)
+{
+    const char *shm_name = (name && name[0]) ? name : "/demod-mkt-shm";
+    int fd = shm_open(shm_name, O_CREAT | O_RDWR | O_TRUNC, 0660);
+    if (fd < 0) return false;
+    if (fchmod(fd, 0660) < 0 || ftruncate(fd, (off_t)MKT_SHM_SIZE) < 0) {
+        close(fd);
+        shm_unlink(shm_name);
+        return false;
+    }
+    void *addr = mmap(NULL, MKT_SHM_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (addr == MAP_FAILED) {
+        close(fd);
+        shm_unlink(shm_name);
+        return false;
+    }
+    (void)mlock(addr, MKT_SHM_SIZE);
+    memset(addr, 0, MKT_SHM_SIZE);
+    MktShmHeader *hdr = (MktShmHeader *)addr;
+    atomic_store_explicit(&hdr->generation, 0u, memory_order_release);
+
+    g_mkt_shm_fd = fd;
+    g_mkt_shm = hdr;
+    snprintf(g_mkt_shm_name, sizeof(g_mkt_shm_name), "%s", shm_name);
+    return true;
+}
+
+static void mkt_shm_destroy(void)
+{
+    if (g_mkt_shm) {
+        munmap(g_mkt_shm, MKT_SHM_SIZE);
+        g_mkt_shm = NULL;
+    }
+    if (g_mkt_shm_fd >= 0) {
+        close(g_mkt_shm_fd);
+        g_mkt_shm_fd = -1;
+    }
+    if (g_mkt_shm_name[0]) {
+        shm_unlink(g_mkt_shm_name);
+        g_mkt_shm_name[0] = '\0';
+    }
+}
+
+static void mkt_shm_write_payload(void)
+{
+    if (!g_mkt_shm) return;
+    uint64_t plen = exs_orch_arena_out_len(g_mkt_arena);
+    if (plen >= MKT_PAYLOAD_MAX) {
+        fprintf(stderr, "[marketplace] Marketplace shared-memory write failed: payload too large\n");
+        return;
+    }
+    uint32_t ptype = (uint32_t)exs_orch_mkt_payload_type(g_mkt);
+    uint32_t gen = atomic_load_explicit(&g_mkt_shm->generation, memory_order_acquire);
+    if ((gen & 1u) != 0u) gen++;
+    atomic_store_explicit(&g_mkt_shm->generation, gen + 1u, memory_order_release);
+    g_mkt_shm->payload_type = ptype;
+    g_mkt_shm->payload_len = (uint32_t)plen;
+    for (uint64_t i = 0; i < plen; i++) {
+        g_mkt_shm->payload[i] = (uint8_t)exs_orch_arena_out_byte(g_mkt_arena, i);
+    }
+    g_mkt_shm->payload[plen] = 0;
+    atomic_store_explicit(&g_mkt_shm->generation, gen + 2u, memory_order_release);
+}
+
+static void mkt_close_sock(void)
+{
+    if (g_mkt_sock_fd >= 0) {
+        close(g_mkt_sock_fd);
+        g_mkt_sock_fd = -1;
+    }
+    g_mkt_sock_state = MKT_SOCK_NONE;
+    g_mkt_req_len = 0;
+    g_mkt_req_pos = 0;
+    g_mkt_resp_len = 0;
+}
+
+static void mkt_load_local_files(void)
+{
+    /* 1. Local library directory (.so files) */
+    if (g_cfg.mkt_library_dir && g_cfg.mkt_library_dir[0]) {
+        DIR *dir = opendir(g_cfg.mkt_library_dir);
+        if (dir) {
+            struct dirent *de;
+            while ((de = readdir(dir)) != NULL) {
+                const char *name = de->d_name;
+                size_t nlen = strlen(name);
+                if (nlen >= 3 && strcmp(name + nlen - 3, ".so") == 0) {
+                    char full[PATH_MAX];
+                    snprintf(full, sizeof(full), "%s/%s", g_cfg.mkt_library_dir, name);
+                    exs_orch_arena_inp_reset(g_mkt_arena);
+                    for (size_t i = 0; i < nlen; i++) {
+                        exs_orch_arena_inp_push(g_mkt_arena, (unsigned char)name[i]);
+                    }
+                    exs_orch_arena_inp_push(g_mkt_arena, 0u);
+                    for (const char *p = full; *p; p++) {
+                        exs_orch_arena_inp_push(g_mkt_arena, (unsigned char)*p);
+                    }
+                    exs_orch_mkt_add_library_effect(g_mkt, g_mkt_arena);
+                }
+            }
+            closedir(dir);
+        }
+    }
+
+    /* 2. Local install manifest JSON */
+    if (g_cfg.mkt_manifest_path && g_cfg.mkt_manifest_path[0]) {
+        FILE *f = fopen(g_cfg.mkt_manifest_path, "rb");
+        if (f) {
+            uint8_t buf[JSON_MAX_INP];
+            size_t n = fread(buf, 1, sizeof(buf), f);
+            fclose(f);
+            exs_orch_arena_inp_reset(g_mkt_arena);
+            for (size_t i = 0; i < n; i++) {
+                exs_orch_arena_inp_push(g_mkt_arena, buf[i]);
+            }
+            exs_orch_mkt_set_local_manifest(g_mkt, g_mkt_arena, 1u);
+        } else {
+            exs_orch_mkt_set_local_manifest(g_mkt, g_mkt_arena, 0u);
+        }
+    } else {
+        exs_orch_mkt_set_local_manifest(g_mkt, g_mkt_arena, 0u);
+    }
+
+    /* 3. Optional catalog JSON file */
+    if (g_cfg.mkt_catalog_file && g_cfg.mkt_catalog_file[0]) {
+        FILE *f = fopen(g_cfg.mkt_catalog_file, "rb");
+        if (f) {
+            uint8_t buf[JSON_MAX_INP];
+            size_t n = fread(buf, 1, sizeof(buf), f);
+            fclose(f);
+            exs_orch_arena_inp_reset(g_mkt_arena);
+            for (size_t i = 0; i < n; i++) {
+                exs_orch_arena_inp_push(g_mkt_arena, buf[i]);
+            }
+            exs_orch_mkt_set_catalog(g_mkt, g_mkt_arena, 1u);
+        } else {
+            exs_orch_mkt_set_catalog(g_mkt, g_mkt_arena, 0u);
+        }
+    } else {
+        exs_orch_mkt_set_catalog(g_mkt, g_mkt_arena, 0u);
+    }
+}
+
+static void mkt_handle_action(uint64_t act, uint64_t now);
+
+static void mkt_fail_request(const char *reason, uint64_t now)
+{
+    mkt_close_sock();
+    exs_orch_arena_inp_reset(g_mkt_arena);
+    for (const char *p = reason; p && *p; p++) {
+        exs_orch_arena_inp_push(g_mkt_arena, (unsigned char)*p);
+    }
+    uint64_t next_act = exs_orch_mkt_on_http_response(g_mkt, g_mkt_arena, 0u, now);
+    mkt_handle_action(next_act, now);
+}
+
+static void mkt_start_http_request(uint64_t now)
+{
+    mkt_close_sock();
+
+    char host[129];
+    uint64_t hlen = exs_orch_mkt_host_len(g_mkt);
+    if (hlen >= sizeof(host)) hlen = sizeof(host) - 1;
+    for (uint64_t i = 0; i < hlen; i++) host[i] = (char)exs_orch_mkt_host_byte(g_mkt, i);
+    host[hlen] = '\0';
+
+    char port[17];
+    uint64_t plen = exs_orch_mkt_port_len(g_mkt);
+    if (plen >= sizeof(port)) plen = sizeof(port) - 1;
+    for (uint64_t i = 0; i < plen; i++) port[i] = (char)exs_orch_mkt_port_byte(g_mkt, i);
+    port[plen] = '\0';
+
+    uint64_t rlen = exs_orch_mkt_req_len(g_mkt);
+    if (rlen > sizeof(g_mkt_req)) rlen = sizeof(g_mkt_req);
+    for (uint64_t i = 0; i < rlen; i++) g_mkt_req[i] = (uint8_t)exs_orch_mkt_req_byte(g_mkt, i);
+    g_mkt_req_len = (size_t)rlen;
+    g_mkt_req_pos = 0;
+    g_mkt_resp_len = 0;
+
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_family = AF_UNSPEC;
+
+    struct addrinfo *res = NULL;
+    int gai = getaddrinfo(host, port, &hints, &res);
+    if (gai != 0 || !res) {
+        char errbuf[200];
+        snprintf(errbuf, sizeof(errbuf), "no address for %s:%s (%s)", host, port, gai_strerror(gai));
+        mkt_fail_request(errbuf, now);
+        return;
+    }
+
+    int fd = socket(res->ai_family, res->ai_socktype | SOCK_NONBLOCK | SOCK_CLOEXEC, res->ai_protocol);
+    if (fd < 0) {
+        int e = errno;
+        freeaddrinfo(res);
+        char errbuf[200];
+        snprintf(errbuf, sizeof(errbuf), "socket failed: %s", strerror(e));
+        mkt_fail_request(errbuf, now);
+        return;
+    }
+
+    int cr = connect(fd, res->ai_addr, res->ai_addrlen);
+    int ce = errno;
+    freeaddrinfo(res);
+
+    if (cr == 0) {
+        g_mkt_sock_fd = fd;
+        g_mkt_sock_state = MKT_SOCK_WRITING;
+    } else if (ce == EINPROGRESS) {
+        g_mkt_sock_fd = fd;
+        g_mkt_sock_state = MKT_SOCK_CONNECTING;
+    } else {
+        close(fd);
+        char errbuf[200];
+        snprintf(errbuf, sizeof(errbuf), "connect failed: %s", strerror(ce));
+        mkt_fail_request(errbuf, now);
+    }
+}
+
+static void mkt_handle_action(uint64_t act, uint64_t now)
+{
+    if (act == MKT_ACT_PUBLISH) {
+        mkt_shm_write_payload();
+    } else if (act == MKT_ACT_HTTP_GET) {
+        mkt_start_http_request(now);
+    }
+}
+
+static void mkt_poll_events(short revents, uint64_t now)
+{
+    if (g_mkt_sock_fd < 0) return;
+
+    if (g_mkt_sock_state == MKT_SOCK_CONNECTING) {
+        int so_err = 0;
+        socklen_t slen = sizeof(so_err);
+        if (getsockopt(g_mkt_sock_fd, SOL_SOCKET, SO_ERROR, &so_err, &slen) < 0) {
+            so_err = errno;
+        }
+        if (so_err != 0) {
+            char errbuf[200];
+            snprintf(errbuf, sizeof(errbuf), "connect failed: %s", strerror(so_err));
+            mkt_fail_request(errbuf, now);
+            return;
+        }
+        g_mkt_sock_state = MKT_SOCK_WRITING;
+    }
+
+    if (g_mkt_sock_state == MKT_SOCK_WRITING && (revents & (POLLOUT | POLLERR | POLLHUP))) {
+        while (g_mkt_req_pos < g_mkt_req_len) {
+            ssize_t n = send(g_mkt_sock_fd, g_mkt_req + g_mkt_req_pos,
+                             g_mkt_req_len - g_mkt_req_pos, MSG_NOSIGNAL);
+            if (n > 0) {
+                g_mkt_req_pos += (size_t)n;
+            } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                return;
+            } else if (n < 0 && errno == EINTR) {
+                continue;
+            } else {
+                char errbuf[200];
+                snprintf(errbuf, sizeof(errbuf), "send failed: %s", strerror(errno));
+                mkt_fail_request(errbuf, now);
+                return;
+            }
+        }
+        g_mkt_sock_state = MKT_SOCK_READING;
+    }
+
+    if (g_mkt_sock_state == MKT_SOCK_READING && (revents & (POLLIN | POLLHUP | POLLERR))) {
+        for (;;) {
+            if (g_mkt_resp_len >= sizeof(g_mkt_resp)) {
+                /* Buffer full: finish reading and hand to Exsecutor. */
+                break;
+            }
+            ssize_t n = recv(g_mkt_sock_fd, g_mkt_resp + g_mkt_resp_len,
+                             sizeof(g_mkt_resp) - g_mkt_resp_len, 0);
+            if (n > 0) {
+                g_mkt_resp_len += (size_t)n;
+            } else if (n == 0) {
+                break;
+            } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                return;
+            } else if (errno == EINTR) {
+                continue;
+            } else {
+                char errbuf[200];
+                snprintf(errbuf, sizeof(errbuf), "recv failed: %s", strerror(errno));
+                mkt_fail_request(errbuf, now);
+                return;
+            }
+        }
+        size_t total = g_mkt_resp_len;
+        uint8_t copy[JSON_MAX_INP];
+        if (total > sizeof(copy)) total = sizeof(copy);
+        memcpy(copy, g_mkt_resp, total);
+        mkt_close_sock();
+
+        exs_orch_arena_inp_reset(g_mkt_arena);
+        for (size_t i = 0; i < total; i++) {
+            exs_orch_arena_inp_push(g_mkt_arena, copy[i]);
+        }
+        uint64_t next_act = exs_orch_mkt_on_http_response(g_mkt, g_mkt_arena, 1u, now);
+        mkt_handle_action(next_act, now);
+    }
+}
+
+static void mkt_tick(uint64_t now)
+{
+    if (!g_mkt_active || g_shutting_down) return;
+
+    uint64_t phase = exs_orch_mkt_phase(g_mkt);
+    if (phase == MKT_PHASE_IDLE) {
+        if (now >= exs_orch_mkt_next_poll_us(g_mkt)) {
+            exs_orch_mkt_cycle_init(g_mkt, g_mkt_arena);
+            mkt_load_local_files();
+            uint64_t act = exs_orch_mkt_cycle_start_http(g_mkt, g_mkt_arena, now);
+            mkt_handle_action(act, now);
+        }
+    } else {
+        uint64_t dl = exs_orch_mkt_req_deadline_us(g_mkt);
+        if (dl != 0 && now >= dl) {
+            mkt_fail_request("bridge request timed out", now);
+        }
+    }
+}
+
+#ifdef DEMOD_BT_MIDI
+static bool g_bt_midi_active = false;
+
+static void bt_midi_tick(void)
+{
+    if (!g_bt_midi_active || g_shutting_down) return;
+    uint64_t n = exs_orch_bt_step_from_ctl(g_bt, g_ctl, g_bt_out);
+    for (uint64_t i = 0; i < n; i++) {
+        uint64_t len = exs_orch_bt_out_len(g_bt_out, i);
+        uint8_t msg[3];
+        for (uint64_t j = 0; j < len && j < 3; j++) {
+            msg[j] = (uint8_t)exs_orch_bt_out_byte(g_bt_out, i, j);
+        }
+        if (demod_bt_midi_send(msg, (unsigned)len) != 0) {
+            fprintf(stderr, "[bt-bridge] ERROR: midiSendBytes failed\n");
+        }
+    }
+}
+#endif
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -1283,10 +1759,39 @@ int main(int argc, char **argv)
     execute_sup_actions();
 
     if (g_cfg.bt_midi_enable) {
+#ifdef DEMOD_BT_MIDI
+        exs_orch_bt_init(g_bt);
+        if (demod_bt_midi_start(g_cfg.bt_midi_name) == 0) {
+            g_bt_midi_active = true;
+            fprintf(stderr, "[bt-bridge] BLE-MIDI peripheral up (%s)\n", g_cfg.bt_midi_name);
+        } else {
+            fprintf(stderr, "[bt-bridge] ERROR: midiStart failed; bridge will idle\n");
+        }
+#else
         printf("[orchestrator] --bt-midi requested but built without bt-midi flag; ignoring\n");
+#endif
     }
     if (g_cfg.marketplace_enable) {
-        printf("[orchestrator] --marketplace requested but not yet ported in orchestrator-exsc (MVP); ignoring\n");
+        if (!mkt_shm_create(g_cfg.mkt_shm_name)) {
+            fprintf(stderr, "[marketplace] failed to create Marketplace shared memory\n");
+        } else {
+            uint64_t pen = (g_cfg.mkt_pairing_code_bin && g_cfg.mkt_pairing_code_bin[0] &&
+                            g_cfg.mkt_pairing_code_file && g_cfg.mkt_pairing_code_file[0]) ? 1u : 0u;
+            exs_orch_mkt_init(g_mkt,
+                              (uint64_t)(g_cfg.mkt_poll_ms > 0 ? g_cfg.mkt_poll_ms : 1000),
+                              (uint64_t)(g_cfg.mkt_offline_ms >= 0 ? g_cfg.mkt_offline_ms : 5000),
+                              (uint64_t)(g_cfg.mkt_pairing_ttl_sec > 0 ? g_cfg.mkt_pairing_ttl_sec : 600),
+                              pen);
+            exs_orch_mkt_url_clear(g_mkt);
+            for (const char *p = g_cfg.mkt_bridge_url; p && *p; p++) {
+                exs_orch_mkt_url_push(g_mkt, (unsigned char)*p);
+            }
+            exs_orch_mkt_url_finalize(g_mkt);
+            g_mkt_active = true;
+            fprintf(stderr, "[marketplace] Marketplace publisher enabled at %s\n",
+                    g_cfg.mkt_bridge_url);
+            mkt_tick(now);
+        }
     }
 
     printf("[supervisor] supervisor active\n");
@@ -1322,6 +1827,13 @@ int main(int argc, char **argv)
         if (!g_shutting_down && next_status_us < deadline) deadline = next_status_us;
         uint64_t sup_wake = exs_orch_sup_next_wakeup_us(g_sup);
         if (sup_wake != 0 && sup_wake < deadline) deadline = sup_wake;
+        if (g_mkt_active && !g_shutting_down) {
+            uint64_t mphase = exs_orch_mkt_phase(g_mkt);
+            uint64_t mwake = (mphase == MKT_PHASE_IDLE)
+                ? exs_orch_mkt_next_poll_us(g_mkt)
+                : exs_orch_mkt_req_deadline_us(g_mkt);
+            if (mwake != 0 && mwake < deadline) deadline = mwake;
+        }
 
         int timeout_ms = 0;
         if (deadline > now) {
@@ -1330,9 +1842,9 @@ int main(int argc, char **argv)
             timeout_ms = (int)diff_ms;
         }
 
-        /* Build pollfd array: sig_pipe, optional exec_pipe, optional listen_fd, clients. */
-        struct pollfd pfds[3 + MAX_CLIENTS];
-        int client_idx[3 + MAX_CLIENTS];
+        /* Build pollfd array: sig_pipe, optional exec_pipe, optional listen_fd, optional mkt_sock, clients. */
+        struct pollfd pfds[4 + MAX_CLIENTS];
+        int client_idx[4 + MAX_CLIENTS];
         nfds_t nfds = 0;
 
         int sig_slot = (int)nfds;
@@ -1355,6 +1867,15 @@ int main(int argc, char **argv)
             listen_slot = (int)nfds;
             pfds[nfds].fd = g_listen_fd;
             pfds[nfds].events = POLLIN;
+            client_idx[nfds] = -1;
+            nfds++;
+        }
+
+        int mkt_slot = -1;
+        if (g_mkt_sock_fd >= 0 && !g_shutting_down) {
+            mkt_slot = (int)nfds;
+            pfds[nfds].fd = g_mkt_sock_fd;
+            pfds[nfds].events = (g_mkt_sock_state == MKT_SOCK_READING) ? POLLIN : POLLOUT;
             client_idx[nfds] = -1;
             nfds++;
         }
@@ -1387,6 +1908,9 @@ int main(int argc, char **argv)
             if (listen_slot >= 0 && (pfds[listen_slot].revents & POLLIN)) {
                 accept_clients();
             }
+            if (mkt_slot >= 0 && pfds[mkt_slot].revents != 0) {
+                mkt_poll_events(pfds[mkt_slot].revents, clock_now_us());
+            }
             for (nfds_t i = 0; i < nfds; i++) {
                 int ci = client_idx[i];
                 if (ci < 0 || g_clients[ci].fd < 0) continue;
@@ -1408,11 +1932,19 @@ int main(int argc, char **argv)
             next_ulation_us = now + 5000ULL;
         }
 
-        /* 10 ms router publish tick */
+        /* 10 ms router publish tick (also 100 Hz BT-MIDI diff tick) */
         if (!g_shutting_down && now >= next_router_us) {
             drain_evt_ring(now);
             publish_snapshot_if_dirty(now);
+#ifdef DEMOD_BT_MIDI
+            bt_midi_tick();
+#endif
             next_router_us = now + 10000ULL;
+        }
+
+        /* Marketplace poll / HTTP request timeout tick */
+        if (g_mkt_active && !g_shutting_down) {
+            mkt_tick(now);
         }
 
         /* 50 ms supervisor monitor tick or explicit supervisor wakeup */
@@ -1479,6 +2011,18 @@ int main(int argc, char **argv)
     }
 
     close_control_socket();
+    mkt_close_sock();
+    if (g_mkt_active) {
+        mkt_shm_destroy();
+        g_mkt_active = false;
+    }
+#ifdef DEMOD_BT_MIDI
+    if (g_bt_midi_active) {
+        demod_bt_midi_stop();
+        fprintf(stderr, "[bt-bridge] stopped\n");
+        g_bt_midi_active = false;
+    }
+#endif
     if (g_exec_pipe_fd >= 0) close(g_exec_pipe_fd);
     if (g_ipc_created) {
         printf("[orchestrator] destroying IPC regions\n");

@@ -861,10 +861,7 @@ def lint():
 
 
 
-MVP_DEFERRED_SESSIONS = {
-    "11-marketplace-online",
-    "12-marketplace-offline",
-}
+MVP_DEFERRED_SESSIONS = set()
 
 
 def _strip_log_sections(text):
@@ -923,6 +920,32 @@ def diff_transcripts(golden_text, captured_text):
                 cj = _canon_reply_json(cl[6:])
                 if gj == cj:
                     continue
+            except Exception:
+                pass
+        # Marketplace offline (payload_type=6): OS/runtime-specific reason text
+        # differs between Haskell Network.Socket and C strerror(errno), which
+        # also changes payload_len. Normalize offline.reason to "<REASON>"
+        # (requiring a non-empty string) and allow payload_len to differ only on
+        # payload_type=6 headers.
+        if ("payload_type=6 payload_len=" in gl and "payload_type=6 payload_len=" in cl):
+            g_norm = re.sub(r"payload_len=\d+", "payload_len=<LEN>", gl)
+            c_norm = re.sub(r"payload_len=\d+", "payload_len=<LEN>", cl)
+            if g_norm == c_norm:
+                continue
+        if gl.lstrip().startswith("payload=") and cl.lstrip().startswith("payload="):
+            try:
+                gj = json.loads(gl.lstrip()[len("payload="):])
+                cj = json.loads(cl.lstrip()[len("payload="):])
+                if (isinstance(gj, dict) and isinstance(cj, dict)
+                        and isinstance(gj.get("offline"), dict)
+                        and isinstance(cj.get("offline"), dict)
+                        and isinstance(gj["offline"].get("reason"), str)
+                        and isinstance(cj["offline"].get("reason"), str)
+                        and len(cj["offline"]["reason"]) > 0):
+                    gj["offline"]["reason"] = "<REASON>"
+                    cj["offline"]["reason"] = "<REASON>"
+                    if gj == cj:
+                        continue
             except Exception:
                 pass
         diffs.append("line %d:\n  golden:   %s\n  captured: %s" % (i + 1, gl, cl))

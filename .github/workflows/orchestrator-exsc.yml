@@ -51,10 +51,23 @@ jobs:
           python3 tests/run-control-tests.py --bin build/control-test
           python3 tests/run-supervisor-tests.py --bin build/supervisor-test
           python3 tests/run-ulation-tests.py --bin build/ulation-test
+          python3 tests/run-marketplace-tests.py --bin build/marketplace-test
+          python3 tests/run-bt-midi-tests.py --bin build/bt-midi-test
 
-      - name: Build test helpers and run core differential golden sessions
+      - name: Build test helpers and run all 16 differential golden sessions
         run: |
           make -C audio-stack/orchestrator-exsc/tests all CFLAGS="-std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror"
           python3 audio-stack/orchestrator-exsc/tests/capture.py \
             --orchestrator "$(pwd)/audio-stack/orchestrator-exsc/build/demod-orchestrator-exsc" \
-            --differential --core-only
+            --differential
+
+      - name: Build BT_MIDI=1 with stub libdemod_bt and run BLE-MIDI host integration test
+        run: |
+          cd audio-stack/orchestrator-exsc
+          gcc -std=c11 -O2 -Wall -Wextra -Werror -ffp-contract=off -fno-fast-math -DDEMOD_BT_MIDI \
+            generated/orchestrator-core.gen.c src/hospes_orchestrator.c tests/stub_demod_bt.c \
+            -o build/demod-orchestrator-exsc-bt -lrt
+          python3 tests/run-bt-midi-host-test.py \
+            --orchestrator build/demod-orchestrator-exsc-bt \
+            --fake-rt tests/build/fake_rt \
+            --shim tests/build/rt_priv_shim.so
