@@ -12,9 +12,10 @@ This directory will hold a second implementation of `demod-orchestrator`
 loop). The layout follows `monarchy-handbook`: `exsc --emitte c` emits C that
 cross-compiles, including to riscv64.
 
-**Status: PR 2 of 10 (stacked on #7).** The golden capture harness (`tests/`) and
-the pure-Exsecutor JSON codec (`src/json.exsc`) exist. The Haskell orchestrator
-is unchanged and remains the reference.
+**Status: PR 3 of 10.** The golden capture harness (`tests/`),
+the pure-Exsecutor JSON codec (`src/json.exsc`), and control-op dispatch
+(`src/control.exsc`) exist. The Haskell orchestrator is unchanged and remains
+the reference.
 
 ## Transports
 
@@ -351,6 +352,65 @@ python3 tests/run-json-tests.py --bin 'qemu-riscv64 build/json-test-riscv64' --r
   snippets are copied verbatim rather than Haskell `ByteString` `Show` decimal
   escapes (`\NNN`), and rare internal `aeson` errors (e.g. raw invalid UTF-8
   outside strings or exponents exceeding `i64`) are not individually emulated.
+
+## Control-op dispatch (PR 3)
+
+`src/control.exsc` implements the full `DeMoD.Control` JSON-lines protocol and
+the router/slot shadow state it reports, in pure Exsecutor (zero syscalls, zero
+heap allocation, every function `<= 6` parameters).
+
+| File | Purpose |
+|---|---|
+| `src/control.exsc` | Envelope parsing, all 20 control ops, router & slot shadow state, `json_new_f32` Dragon4, pure `ControlOut` events |
+| `src/control_test_main.exsc` | Host-less stdin/stdout test driver (derives only `ambitus`: `read`/`write`/`exit_group`) |
+| `tests/run-control-tests.py` | Golden replay (all 15 sessions), `rt-cmds` & snapshot verification, edge-case suite, 3-target parity |
+
+### Scope and design
+
+- **Envelope:** accepts `"op"` or `"verb"` (`"op"` takes precedence, matching
+  Haskell's `lookupKey "op" obj <|> lookupKey "verb" obj`), echoes `"id"` only
+  when it is a JSON string (else `""`), emits `"v": 1`, supports `"args"`
+  nesting for all `synth.*` ops, uses round-half-to-even (`asInt`) for integer
+  parameters, and preserves exact `aeson` parse errors (`"parse: ..."`) and
+  validation error strings.
+- **All 20 `DeMoD.Control` ops:** `ping`, `get_health`, `list_slots`,
+  `load_fx`, `unload_fx`, `bypass_fx`, `set_param`, `set_bpm`, `set_gain`,
+  `synth.load`, `synth.unload`, `synth.mode`, `synth.gain`,
+  `synth.note_on`, `synth.note_off`, `synth.all_notes_off`,
+  `set_slot_gain`, `set_slot_pan`, `set_slot_mute`, `set_slot_solo`.
+  Ulation, Marketplace and BT-MIDI have no control-socket ops in `DeMoD.Control`
+  (they are background subsystems), so no MVP control-op stubs were needed.
+- **Pure side-effect boundary:** `control_dispatch` never performs syscalls.
+  Command-ring records (`cmd_floats[0..4]`), snapshot dirty notifications
+  (`snapshot_updated`), and `demod-rt` restart requests (`reconfigure_rt`) are
+  returned in `ControlOut` for the C11 host (PR 6) to execute. For `load_fx`
+  and `synth.load`, after argument validation the core returns
+  `CTL_NEED_HOST_PATH` so the host performs `stat`/`realpath` and calls
+  `control_finish_load` — keeping JSON parsing, `"instrument:"` prefixing,
+  and error formatting 100% in Exsecutor.
+- **`Float` parity in `list_slots`:** `json_new_f32` runs Steele & White
+  Dragon4 over binary32 mantissa/exponent using `json.exsc`'s `JsonD4` bignums,
+  matching `aeson`'s `ToJSON Float` byte for byte on all 16 `fx_params`.
+
+### Divergences from Haskell and fixed bounds
+
+- **Wire behaviour:** zero divergences on the 126 golden control requests (all
+  126 match byte for byte), 66 `rt-cmds` records, and 5 post-control snapshot
+  dumps.
+- **Fixed capacities:** slot paths and request `id`s saved across the two-phase
+  `load_fx`/`synth.load` boundary are capped at 256 bytes, and `HostInput`
+  holds up to 4 supervised children (64-byte names).
+
+### Exsecutor limitations hit in PR 3
+
+- `%` and bitwise operators (`|`, `&`, `^`, `<<`, `>>`) are not surface
+  symbol tokens (e.g. `<` and `>` are reserved for generic delimiters); parity
+  checks and `fx_bypass_mask` bit manipulation use integer division and powers
+  of two instead.
+- String literals passed to `Scriptor.scribe` do not interpret `\n` escapes;
+  the test driver emits newlines explicitly via `s.scribe_octeto(10)`.
+- `EXS-E0310` (aliased `&mutabilis` reads), `EXS-E0308` (large integer
+  literals), and the 6-parameter `fasmg` limit were respected throughout.
 
 ## Supervisor state machine and child argv (PR 5)
 
