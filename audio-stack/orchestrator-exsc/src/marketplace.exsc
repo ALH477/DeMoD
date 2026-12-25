@@ -1,0 +1,880 @@
+// audio-stack/orchestrator-exsc/src/marketplace.exsc
+// Pure Exsecutor Marketplace bridge state machine, HTTP/1.1 request/response
+// framing, URL encoding, and aeson-compatible JSON snapshot builder.
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Mirrors DeMoD.Marketplace (audio-stack/orchestrator/src/DeMoD/Marketplace.hs):
+//   - Parses http://<host>[:<port>][<basePath>] bridge URLs.
+//   - Polls /v1/pairing/status, /v1/capabilities, /v1/slots,
+//     /v1/events?limit=24, and /v1/effects/manifest.
+//   - Tracks offline grace window ("degraded" vs "offline") and payload types
+//     4 (online status) and 6 (offline/degraded).
+//   - Builds sorted-key JSON snapshots via json.exsc (byte-compatible with
+//     aeson 2.2.3.0).
+//   - Zero syscalls, zero heap allocation; caller owns MktState and JsonArena.
+
+firma MKT_PAYLOAD_NONE: u32 = 0;
+firma MKT_PAYLOAD_STATUS: u32 = 4;
+firma MKT_PAYLOAD_OFFLINE: u32 = 6;
+
+firma MKT_PHASE_IDLE: u8 = 0;
+firma MKT_PHASE_PAIRING: u8 = 1;
+firma MKT_PHASE_CAPS: u8 = 2;
+firma MKT_PHASE_SLOTS: u8 = 3;
+firma MKT_PHASE_EVENTS: u8 = 4;
+firma MKT_PHASE_MANIFEST: u8 = 5;
+
+firma MKT_ACT_NONE: u8 = 0;
+firma MKT_ACT_HTTP_GET: u8 = 1;
+firma MKT_ACT_PUBLISH: u8 = 2;
+
+firma MKT_HTTP_TIMEOUT_US: u64 = 2000000;
+
+structura MktState {
+    bridge_url: acies<u8, 256>
+    bridge_url_len: mensura
+    host: acies<u8, 128>
+    host_len: mensura
+    port: acies<u8, 16>
+    port_len: mensura
+    base_path: acies<u8, 128>
+    base_path_len: mensura
+    url_valid: u8
+
+    poll_interval_ms: u64
+    offline_timeout_ms: u64
+    pairing_ttl_sec: u64
+    pairing_enabled: u8
+
+    phase: u8
+    has_last_online: u8
+    last_online_us: u64
+    next_poll_us: u64
+    req_deadline_us: u64
+    payload_type: u32
+
+    req_buf: acies<u8, 512>
+    req_len: mensura
+
+    has_code: u8
+    code_buf: acies<u8, 64>
+    code_len: mensura
+    code_expires_us: u64
+    uri_buf: acies<u8, 512>
+    uri_len: mensura
+
+    node_library: u32
+    node_library_arr: u32
+    node_local_manifest: u32
+    node_catalog: u32
+    node_pairing: u32
+    node_caps: u32
+    node_slots: u32
+    node_events: u32
+    node_bridge_manifest: u32
+}
+
+// ============================================================================
+// String helpers into JsonArena.str_buf
+// ============================================================================
+
+functio mkt_str_begin(a: &mutabilis JsonArena) -> u32 {
+    redde (*a).str_len sicut u32;
+}
+
+functio mkt_str_push(a: &mutabilis JsonArena, b: u8) -> u8 {
+    redde json_str_push(a, b);
+}
+
+functio mkt_str_push_url(a: &mutabilis JsonArena, st: &mutabilis MktState) -> u8 {
+    mutabilis i: mensura = 0;
+    dum i lt (*st).bridge_url_len terminus 256 {
+        si json_str_push(a, (*st).bridge_url[i]) eq 0 { redde 0; }
+        i = i + 1;
+    }
+    redde 1;
+}
+
+functio mkt_str_push_inp(a: &mutabilis JsonArena, start: mensura, len: mensura) -> u8 {
+    mutabilis i: mensura = 0;
+    dum i lt len terminus 16384 {
+        firma p: mensura = start + i;
+        si p ge JSON_MAX_INP { rumpe; }
+        firma ib: u8 = (*a).inp[p];
+        si json_str_push(a, ib) eq 0 { redde 0; }
+        i = i + 1;
+    }
+    redde 1;
+}
+
+functio mkt_new_str_from_slice(a: &mutabilis JsonArena, off: u32, len: u32) -> u32 {
+    firma idx: u32 = json_alloc_node(a, JSON_STRING);
+    si idx eq JSON_NONE { redde JSON_NONE; }
+    (*a).node_a[idx sicut mensura] = off;
+    (*a).node_b[idx sicut mensura] = len;
+    redde idx;
+}
+
+// Literal key/string codes pushed into JsonArena.str_buf:
+//   1="v", 2="mode", 3="bridgeUrl", 4="offline", 5="reason",
+//   6="localEffectsOnly", 7="library", 8="manifest", 9="catalog",
+//   10="pairing", 11="capabilities", 12="slots", 13="events",
+//   14="online", 15="degraded", 16="effects", 17="name", 18="path",
+//   19="active", 20="source", 21="local", 22="status", 23="code",
+//   24="uri", 25="ok", 26="err", 27="data",
+//   28="bridge JSON decode failed: ",
+//   29="unsupported bridge URL: "
+functio mkt_str_push7(a: &mutabilis JsonArena, w: u64, n: mensura) -> u8 {
+    mutabilis cur: u64 = w;
+    mutabilis i: mensura = 0;
+    dum i lt n terminus 7 {
+        firma b: u8 = (cur - (cur / 256) * 256) sicut u8;
+        firma _x = json_str_push(a, b);
+        cur = cur / 256;
+        i = i + 1;
+    }
+    redde 1;
+}
+
+functio mkt_push_lit(a: &mutabilis JsonArena, code: mensura) -> u32 {
+    firma off: u32 = (*a).str_len sicut u32;
+    si code eq 1 { firma _p0 = mkt_str_push7(a, 118, 1); }
+    si code eq 2 { firma _p0 = mkt_str_push7(a, 1701080941, 4); }
+    si code eq 3 { firma _p0 = mkt_str_push7(a, 24036867761074786, 7); firma _p7 = mkt_str_push7(a, 27762, 2); }
+    si code eq 4 { firma _p0 = mkt_str_push7(a, 28550371717047919, 7); }
+    si code eq 5 { firma _p0 = mkt_str_push7(a, 121424956188018, 6); }
+    si code eq 6 { firma _p0 = mkt_str_push7(a, 28786779417177964, 7); firma _p7 = mkt_str_push7(a, 31049604730676582, 7); firma _p14 = mkt_str_push7(a, 31084, 2); }
+    si code eq 7 { firma _p0 = mkt_str_push7(a, 34184235038435692, 7); }
+    si code eq 8 { firma _p0 = mkt_str_push7(a, 32481112851636589, 7); firma _p7 = mkt_str_push7(a, 116, 1); }
+    si code eq 9 { firma _p0 = mkt_str_push7(a, 29114433883365731, 7); }
+    si code eq 10 { firma _p0 = mkt_str_push7(a, 29113321771327856, 7); }
+    si code eq 11 { firma _p0 = mkt_str_push7(a, 30515168747217251, 7); firma _p7 = mkt_str_push7(a, 495622648937, 5); }
+    si code eq 12 { firma _p0 = mkt_str_push7(a, 495874698355, 5); }
+    si code eq 13 { firma _p0 = mkt_str_push7(a, 126943905543781, 6); }
+    si code eq 14 { firma _p0 = mkt_str_push7(a, 111524889521775, 6); }
+    si code eq 15 { firma _p0 = mkt_str_push7(a, 28539342341760356, 7); firma _p7 = mkt_str_push7(a, 100, 1); }
+    si code eq 16 { firma _p0 = mkt_str_push7(a, 32497592573519461, 7); }
+    si code eq 17 { firma _p0 = mkt_str_push7(a, 1701667182, 4); }
+    si code eq 18 { firma _p0 = mkt_str_push7(a, 1752457584, 4); }
+    si code eq 19 { firma _p0 = mkt_str_push7(a, 111559249781601, 6); }
+    si code eq 20 { firma _p0 = mkt_str_push7(a, 111477796466547, 6); }
+    si code eq 21 { firma _p0 = mkt_str_push7(a, 465490374508, 5); }
+    si code eq 22 { firma _p0 = mkt_str_push7(a, 126948300911731, 6); }
+    si code eq 23 { firma _p0 = mkt_str_push7(a, 1701080931, 4); }
+    si code eq 24 { firma _p0 = mkt_str_push7(a, 6910581, 3); }
+    si code eq 25 { firma _p0 = mkt_str_push7(a, 27503, 2); }
+    si code eq 26 { firma _p0 = mkt_str_push7(a, 7500389, 3); }
+    si code eq 27 { firma _p0 = mkt_str_push7(a, 1635017060, 4); }
+    si code eq 28 { firma _p0 = mkt_str_push7(a, 9118693995410018, 7); firma _p7 = mkt_str_push7(a, 28539062563328842, 7); firma _p14 = mkt_str_push7(a, 27415362067001187, 7); firma _p21 = mkt_str_push7(a, 35435164560489, 6); }
+    si code eq 29 { firma _p0 = mkt_str_push7(a, 31367350724030069, 7); firma _p7 = mkt_str_push7(a, 32196038607860850, 7); firma _p14 = mkt_str_push7(a, 23174545718862953, 7); firma _p21 = mkt_str_push7(a, 2112076, 3); }
+    redde off;
+}
+
+functio mkt_obj_put_lit(a: &mutabilis JsonArena, obj: u32, key_code: mensura, val: u32) -> u8 {
+    firma off: u32 = mkt_push_lit(a, key_code);
+    firma len: u32 = ((*a).str_len sicut u32) - off;
+    redde json_object_insert(a, obj, off, len, val);
+}
+
+functio mkt_new_lit_str(a: &mutabilis JsonArena, code: mensura) -> u32 {
+    firma off: u32 = mkt_push_lit(a, code);
+    firma len: u32 = ((*a).str_len sicut u32) - off;
+    redde mkt_new_str_from_slice(a, off, len);
+}
+
+functio mkt_obj_get_lit(a: &mutabilis JsonArena, obj: u32, key_code: mensura) -> u32 {
+    firma off: u32 = mkt_push_lit(a, key_code);
+    firma len: u32 = ((*a).str_len sicut u32) - off;
+    redde json_object_get(a, obj, off, len);
+}
+
+functio mkt_make_err_obj(a: &mutabilis JsonArena, err_off: u32, err_len: u32) -> u32 {
+    firma obj: u32 = json_new_object(a);
+    si obj eq JSON_NONE { redde JSON_NONE; }
+    firma fval: u32 = json_new_bool(a, 0);
+    firma eval: u32 = mkt_new_str_from_slice(a, err_off, err_len);
+    firma _1 = mkt_obj_put_lit(a, obj, 25, fval); // ok: false
+    firma _2 = mkt_obj_put_lit(a, obj, 26, eval); // err: "..."
+    redde obj;
+}
+
+// ============================================================================
+// Init & Bridge URL parsing (mirrors parseBridgeEndpoint / splitHostPort)
+// ============================================================================
+
+functio mkt_init(
+    st: &mutabilis MktState,
+    poll_ms: u64,
+    offline_ms: u64,
+    pairing_ttl_sec: u64,
+    pairing_enabled: u8
+) -> u8 {
+    (*st).bridge_url_len = 0;
+    (*st).host_len = 0;
+    (*st).port_len = 0;
+    (*st).base_path_len = 0;
+    (*st).url_valid = 0;
+
+    si poll_ms lt 100 {
+        (*st).poll_interval_ms = 100;
+    } aliter {
+        (*st).poll_interval_ms = poll_ms;
+    }
+    (*st).offline_timeout_ms = offline_ms;
+    (*st).pairing_ttl_sec = pairing_ttl_sec;
+    (*st).pairing_enabled = pairing_enabled;
+
+    (*st).phase = MKT_PHASE_IDLE;
+    (*st).has_last_online = 0;
+    (*st).last_online_us = 0;
+    (*st).next_poll_us = 0;
+    (*st).req_deadline_us = 0;
+    (*st).payload_type = MKT_PAYLOAD_NONE;
+    (*st).req_len = 0;
+
+    (*st).has_code = 0;
+    (*st).code_len = 0;
+    (*st).code_expires_us = 0;
+    (*st).uri_len = 0;
+
+    (*st).node_library = JSON_NONE;
+    (*st).node_library_arr = JSON_NONE;
+    (*st).node_local_manifest = JSON_NONE;
+    (*st).node_catalog = JSON_NONE;
+    (*st).node_pairing = JSON_NONE;
+    (*st).node_caps = JSON_NONE;
+    (*st).node_slots = JSON_NONE;
+    (*st).node_events = JSON_NONE;
+    (*st).node_bridge_manifest = JSON_NONE;
+    redde 1;
+}
+
+functio mkt_url_clear(st: &mutabilis MktState) -> u8 {
+    (*st).bridge_url_len = 0;
+    (*st).url_valid = 0;
+    redde 1;
+}
+
+functio mkt_url_push(st: &mutabilis MktState, b: u8) -> u8 {
+    si (*st).bridge_url_len lt 256 {
+        (*st).bridge_url[(*st).bridge_url_len] = b;
+        (*st).bridge_url_len = (*st).bridge_url_len + 1;
+        redde 1;
+    }
+    redde 0;
+}
+
+functio mkt_url_finalize(st: &mutabilis MktState) -> u8 {
+    (*st).host_len = 0;
+    (*st).port_len = 0;
+    (*st).base_path_len = 0;
+    (*st).url_valid = 0;
+
+    // Must begin with "http://" (7 bytes: 104 116 116 112 58 47 47)
+    si (*st).bridge_url_len le 7 { redde 0; }
+    si (*st).bridge_url[0] ne 104 vel (*st).bridge_url[1] ne 116 vel
+       (*st).bridge_url[2] ne 116 vel (*st).bridge_url[3] ne 112 vel
+       (*st).bridge_url[4] ne 58  vel (*st).bridge_url[5] ne 47  vel
+       (*st).bridge_url[6] ne 47 {
+        redde 0;
+    }
+
+    // Split hostPort and rawPath at first '/'
+    mutabilis pos: mensura = 7;
+    mutabilis hp_end: mensura = (*st).bridge_url_len;
+    dum pos lt (*st).bridge_url_len terminus 256 {
+        si (*st).bridge_url[pos] eq 47 {
+            hp_end = pos;
+            rumpe;
+        }
+        pos = pos + 1;
+    }
+
+    // Split hostPort at first ':'
+    mutabilis colon: mensura = hp_end;
+    mutabilis i: mensura = 7;
+    dum i lt hp_end terminus 256 {
+        si (*st).bridge_url[i] eq 58 {
+            colon = i;
+            rumpe;
+        }
+        i = i + 1;
+    }
+
+    // Copy host
+    mutabilis h: mensura = 7;
+    dum h lt colon terminus 128 {
+        si (*st).host_len lt 128 {
+            (*st).host[(*st).host_len] = (*st).bridge_url[h];
+            (*st).host_len = (*st).host_len + 1;
+        }
+        h = h + 1;
+    }
+    si (*st).host_len eq 0 { redde 0; }
+
+    // Copy port (default "80" if missing or empty after ':')
+    si colon lt hp_end et (colon + 1) lt hp_end {
+        mutabilis p: mensura = colon + 1;
+        dum p lt hp_end terminus 16 {
+            si (*st).port_len lt 16 {
+                (*st).port[(*st).port_len] = (*st).bridge_url[p];
+                (*st).port_len = (*st).port_len + 1;
+            }
+            p = p + 1;
+        }
+    } aliter {
+        (*st).port[0] = 56; // '8'
+        (*st).port[1] = 48; // '0'
+        (*st).port_len = 2;
+    }
+
+    // Copy base_path (default "/")
+    si hp_end lt (*st).bridge_url_len {
+        mutabilis bp: mensura = hp_end;
+        dum bp lt (*st).bridge_url_len terminus 128 {
+            si (*st).base_path_len lt 128 {
+                (*st).base_path[(*st).base_path_len] = (*st).bridge_url[bp];
+                (*st).base_path_len = (*st).base_path_len + 1;
+            }
+            bp = bp + 1;
+        }
+    } aliter {
+        (*st).base_path[0] = 47; // '/'
+        (*st).base_path_len = 1;
+    }
+
+    (*st).url_valid = 1;
+    redde 1;
+}
+
+// ============================================================================
+// HTTP/1.1 GET request builder & response body extractor
+// ============================================================================
+
+functio mkt_req_putc(st: &mutabilis MktState, b: u8) -> u8 {
+    si (*st).req_len lt 512 {
+        (*st).req_buf[(*st).req_len] = b;
+        (*st).req_len = (*st).req_len + 1;
+        redde 1;
+    }
+    redde 0;
+}
+
+functio mkt_req_push7(st: &mutabilis MktState, w: u64, n: mensura) -> u8 {
+    mutabilis cur: u64 = w;
+    mutabilis i: mensura = 0;
+    dum i lt n terminus 7 {
+        firma b: u8 = (cur - (cur / 256) * 256) sicut u8;
+        firma _x = mkt_req_putc(st, b);
+        cur = cur / 256;
+        i = i + 1;
+    }
+    redde 1;
+}
+
+functio mkt_req_push_path(st: &mutabilis MktState, path_id: u8) -> u8 {
+    mutabilis bplen: mensura = (*st).base_path_len;
+    si bplen eq 1 et (*st).base_path[0] eq 47 {
+        bplen = 0;
+    } aliter {
+        si bplen gt 0 et (*st).base_path[bplen - 1] eq 47 {
+            bplen = bplen - 1;
+        }
+    }
+    mutabilis i: mensura = 0;
+    dum i lt bplen terminus 128 {
+        firma bb: u8 = (*st).base_path[i];
+        firma _x = mkt_req_putc(st, bb);
+        i = i + 1;
+    }
+    si path_id eq MKT_PHASE_PAIRING { firma _p0 = mkt_req_push7(st, 29662007010620975, 7); firma _p7 = mkt_req_push7(st, 32777744734382450, 7); firma _p14 = mkt_req_push7(st, 1937077345, 4); }
+    si path_id eq MKT_PHASE_CAPS { firma _p0 = mkt_req_push7(st, 31632276013020719, 7); firma _p7 = mkt_req_push7(st, 29682868693852769, 7); firma _p14 = mkt_req_push7(st, 29541, 2); }
+    si path_id eq MKT_PHASE_SLOTS { firma _p0 = mkt_req_push7(st, 31362964383692335, 7); firma _p7 = mkt_req_push7(st, 29556, 2); }
+    si path_id eq MKT_PHASE_EVENTS { firma _p0 = mkt_req_push7(st, 28559149603321391, 7); firma _p7 = mkt_req_push7(st, 30796686103377006, 7); firma _p14 = mkt_req_push7(st, 224181187689, 5); }
+    si path_id eq MKT_PHASE_MANIFEST { firma _p0 = mkt_req_push7(st, 28823032393987631, 7); firma _p7 = mkt_req_push7(st, 27423123308831589, 7); firma _p14 = mkt_req_push7(st, 128038971271534, 6); }
+    redde 1;
+}
+
+functio mkt_build_request(st: &mutabilis MktState, path_id: u8) -> u8 {
+    (*st).req_len = 0;
+    firma _p0 = mkt_req_push7(st, 542393671, 4);
+    firma _p = mkt_req_push_path(st, path_id);
+    firma _q0 = mkt_req_push7(st, 13844295917520928, 7); firma _q7 = mkt_req_push7(st, 32491977518690606, 7); firma _q14 = mkt_req_push7(st, 2112116, 3);
+    mutabilis hi: mensura = 0;
+    dum hi lt (*st).host_len terminus 128 {
+        firma hb: u8 = (*st).host[hi];
+        firma _hx = mkt_req_putc(st, hb);
+        hi = hi + 1;
+    }
+    firma _r0 = mkt_req_push7(st, 31636674932967949, 7); firma _r7 = mkt_req_push7(st, 30522925452900980, 7); firma _r14 = mkt_req_push7(st, 31084746152960873, 7); firma _r21 = mkt_req_push7(st, 2829517734505007, 7); firma _r28 = mkt_req_push7(st, 32760384594014019, 7); firma _r35 = mkt_req_push7(st, 30508287555170153, 7); firma _r42 = mkt_req_push7(st, 2829086592693103, 7);
+    redde 1;
+}
+
+// Strip HTTP/1.1 headers up to " CRLF  CRLF " in-place inside a.inp.
+functio mkt_extract_http_body(a: &mutabilis JsonArena) -> u8 {
+    si (*a).inp_len lt 4 { redde 0; }
+    mutabilis i: mensura = 0;
+    firma limit: mensura = (*a).inp_len - 3;
+    mutabilis body_start: mensura = 0;
+    mutabilis found: u8 = 0;
+    dum i lt limit terminus 16384 {
+        si (*a).inp[i] eq 13 et (*a).inp[i + 1] eq 10 et
+           (*a).inp[i + 2] eq 13 et (*a).inp[i + 3] eq 10 {
+            body_start = i + 4;
+            found = 1;
+            rumpe;
+        }
+        i = i + 1;
+    }
+    si found eq 0 { redde 0; }
+    firma body_len: mensura = (*a).inp_len - body_start;
+    mutabilis k: mensura = 0;
+    dum k lt body_len terminus 16384 {
+        (*a).inp[k] = (*a).inp[body_start + k];
+        k = k + 1;
+    }
+    (*a).inp_len = body_len;
+    redde 1;
+}
+
+// ============================================================================
+// Pairing URI URL-encoding & active check
+// ============================================================================
+
+functio mkt_is_unreserved(b: u8) -> u8 {
+    si b ge 48 et b le 57 { redde 1; }   // 0-9
+    si b ge 65 et b le 90 { redde 1; }   // A-Z
+    si b ge 97 et b le 122 { redde 1; }  // a-z
+    si b eq 45 vel b eq 95 vel b eq 46 vel b eq 126 { redde 1; } // - _ . ~
+    redde 0;
+}
+
+functio mkt_hex_upper(v: u8) -> u8 {
+    si v lt 10 { redde 48 + v; }
+    redde 55 + v; // 'A' - 10 = 55
+}
+
+functio mkt_uri_putc(st: &mutabilis MktState, b: u8) -> u8 {
+    si (*st).uri_len lt 512 {
+        (*st).uri_buf[(*st).uri_len] = b;
+        (*st).uri_len = (*st).uri_len + 1;
+        redde 1;
+    }
+    redde 0;
+}
+
+functio mkt_uri_put_encoded_byte(st: &mutabilis MktState, b: u8) -> u8 {
+    si mkt_is_unreserved(b) ne 0 {
+        redde mkt_uri_putc(st, b);
+    }
+    firma _p = mkt_uri_putc(st, 37); // '%'
+    firma hi: u8 = b / 16;
+    firma lo: u8 = b - hi * 16;
+    firma _h = mkt_uri_putc(st, mkt_hex_upper(hi));
+    redde mkt_uri_putc(st, mkt_hex_upper(lo));
+}
+
+functio mkt_uri_push7(st: &mutabilis MktState, w: u64, n: mensura) -> u8 {
+    mutabilis cur: u64 = w;
+    mutabilis i: mensura = 0;
+    dum i lt n terminus 7 {
+        firma b: u8 = (cur - (cur / 256) * 256) sicut u8;
+        firma _x = mkt_uri_putc(st, b);
+        cur = cur / 256;
+        i = i + 1;
+    }
+    redde 1;
+}
+
+functio mkt_build_pairing_uri(st: &mutabilis MktState) -> u8 {
+    (*st).uri_len = 0;
+    firma _p0 = mkt_uri_push7(st, 13293526945981796, 7); firma _p7 = mkt_uri_push7(st, 27654308344459311, 7); firma _p14 = mkt_uri_push7(st, 67505735625074, 6);
+    mutabilis i: mensura = 0;
+    dum i lt (*st).bridge_url_len terminus 256 {
+        firma ub: u8 = (*st).bridge_url[i];
+        firma _x = mkt_uri_put_encoded_byte(st, ub);
+        i = i + 1;
+    }
+    firma _q0 = mkt_uri_push7(st, 67505686012710, 6);
+    mutabilis j: mensura = 0;
+    dum j lt (*st).code_len terminus 64 {
+        firma cb: u8 = (*st).code_buf[j];
+        firma _y = mkt_uri_put_encoded_byte(st, cb);
+        j = j + 1;
+    }
+    redde 1;
+}
+
+functio mkt_pairing_active(a: &mutabilis JsonArena, status_node: u32) -> u8 {
+    si status_node eq JSON_NONE { redde 0; }
+    // Check data.pairing.active
+    firma d: u32 = mkt_obj_get_lit(a, status_node, 27);
+    si d ne JSON_NONE {
+        firma dp: u32 = mkt_obj_get_lit(a, d, 10);
+        si dp ne JSON_NONE {
+            firma dpa: u32 = mkt_obj_get_lit(a, dp, 19);
+            si dpa ne JSON_NONE {
+                si (*a).node_kind[dpa sicut mensura] eq JSON_TRUE { redde 1; }
+                si (*a).node_kind[dpa sicut mensura] eq JSON_FALSE { redde 0; }
+            }
+        }
+    }
+    // Fallback: pairing.active
+    firma p: u32 = mkt_obj_get_lit(a, status_node, 10);
+    si p ne JSON_NONE {
+        firma pa: u32 = mkt_obj_get_lit(a, p, 19);
+        si pa ne JSON_NONE {
+            si (*a).node_kind[pa sicut mensura] eq JSON_TRUE { redde 1; }
+        }
+    }
+    redde 0;
+}
+
+functio mkt_set_pairing_code(st: &mutabilis MktState, a: &mutabilis JsonArena, now_us: u64) -> u8 {
+    (*st).code_len = 0;
+    mutabilis i: mensura = 0;
+    dum i lt (*a).inp_len et i lt 64 terminus 64 {
+        firma b: u8 = (*a).inp[i];
+        si b eq 10 vel b eq 13 { rumpe; }
+        (*st).code_buf[(*st).code_len] = b;
+        (*st).code_len = (*st).code_len + 1;
+        i = i + 1;
+    }
+    si (*st).code_len eq 0 { redde 0; }
+    (*st).has_code = 1;
+    (*st).code_expires_us = now_us + (*st).pairing_ttl_sec * 1000000;
+    redde mkt_build_pairing_uri(st);
+}
+
+// ============================================================================
+// Cycle setup & local file ingestion
+// ============================================================================
+
+functio mkt_cycle_init(st: &mutabilis MktState, a: &mutabilis JsonArena) -> u8 {
+    firma _r = json_reset(a);
+    firma lib_obj: u32 = json_new_object(a);
+    firma lib_arr: u32 = json_new_array(a);
+    firma _l = mkt_obj_put_lit(a, lib_obj, 16, lib_arr); // effects: []
+    (*st).node_library = lib_obj;
+    (*st).node_library_arr = lib_arr;
+    (*st).node_local_manifest = json_new_null(a);
+    (*st).node_catalog = json_new_array(a);
+    (*st).node_pairing = JSON_NONE;
+    (*st).node_caps = JSON_NONE;
+    (*st).node_slots = JSON_NONE;
+    (*st).node_events = JSON_NONE;
+    (*st).node_bridge_manifest = JSON_NONE;
+    redde 1;
+}
+
+// a.inp contains: <name> NUL <path>
+functio mkt_add_library_effect(st: &mutabilis MktState, a: &mutabilis JsonArena) -> u8 {
+    mutabilis sep: mensura = (*a).inp_len;
+    mutabilis i: mensura = 0;
+    dum i lt (*a).inp_len terminus 16384 {
+        si (*a).inp[i] eq 0 {
+            sep = i;
+            rumpe;
+        }
+        i = i + 1;
+    }
+    firma name_off: u32 = mkt_str_begin(a);
+    firma _n = mkt_str_push_inp(a, 0, sep);
+    firma name_len: u32 = ((*a).str_len sicut u32) - name_off;
+
+    firma path_off: u32 = mkt_str_begin(a);
+    si sep + 1 lt (*a).inp_len {
+        firma _p = mkt_str_push_inp(a, sep + 1, (*a).inp_len - (sep + 1));
+    }
+    firma path_len: u32 = ((*a).str_len sicut u32) - path_off;
+
+    firma obj: u32 = json_new_object(a);
+    si obj eq JSON_NONE { redde 0; }
+    firma v_active: u32 = json_new_bool(a, 0);
+    firma v_name: u32 = mkt_new_str_from_slice(a, name_off, name_len);
+    firma v_path: u32 = mkt_new_str_from_slice(a, path_off, path_len);
+    firma v_src: u32 = mkt_new_lit_str(a, 21); // "local"
+    firma _1 = mkt_obj_put_lit(a, obj, 19, v_active);
+    firma _2 = mkt_obj_put_lit(a, obj, 17, v_name);
+    firma _3 = mkt_obj_put_lit(a, obj, 18, v_path);
+    firma _4 = mkt_obj_put_lit(a, obj, 20, v_src);
+    redde json_array_push(a, (*st).node_library_arr, obj);
+}
+
+functio mkt_parse_file_json(a: &mutabilis JsonArena) -> u32 {
+    firma parsed: u32 = json_parse(a);
+    si parsed ne JSON_NONE {
+        redde parsed;
+    }
+    // Parse failed -> {"err": "<err>", "ok": false}
+    firma eoff: u32 = mkt_str_begin(a);
+    mutabilis i: mensura = 0;
+    dum i lt (*a).err_len terminus 256 {
+        firma eb: u8 = (*a).err_buf[i];
+        firma _x = mkt_str_push(a, eb);
+        i = i + 1;
+    }
+    firma elen: u32 = ((*a).str_len sicut u32) - eoff;
+    redde mkt_make_err_obj(a, eoff, elen);
+}
+
+functio mkt_set_local_manifest(st: &mutabilis MktState, a: &mutabilis JsonArena, exists: u8) -> u8 {
+    si exists eq 0 {
+        (*st).node_local_manifest = json_new_null(a);
+        redde 1;
+    }
+    (*st).node_local_manifest = mkt_parse_file_json(a);
+    redde 1;
+}
+
+functio mkt_set_catalog(st: &mutabilis MktState, a: &mutabilis JsonArena, exists: u8) -> u8 {
+    si exists eq 0 {
+        (*st).node_catalog = json_new_array(a);
+        redde 1;
+    }
+    (*st).node_catalog = mkt_parse_file_json(a);
+    redde 1;
+}
+
+// ============================================================================
+// Snapshot builders (offline type 6, online type 4)
+// ============================================================================
+
+functio mkt_build_offline_snapshot(
+    st: &mutabilis MktState,
+    a: &mutabilis JsonArena,
+    reason_off: u32,
+    reason_len: u32,
+    now_us: u64
+) -> u8 {
+    mutabilis degraded: u8 = 0;
+    si (*st).has_last_online ne 0 {
+        si now_us ge (*st).last_online_us {
+            firma elapsed: u64 = now_us - (*st).last_online_us;
+            si elapsed le (*st).offline_timeout_ms * 1000 {
+                degraded = 1;
+            }
+        } aliter {
+            degraded = 1;
+        }
+    }
+
+    firma root: u32 = json_new_object(a);
+    firma v_ver: u32 = json_new_i64(a, 1);
+    mutabilis mode_code: mensura = 4; // "offline"
+    si degraded ne 0 {
+        mode_code = 15; // "degraded"
+    }
+    firma v_mode: u32 = mkt_new_lit_str(a, mode_code);
+
+    firma uoff: u32 = mkt_str_begin(a);
+    firma _u = mkt_str_push_url(a, st);
+    firma ulen: u32 = ((*a).str_len sicut u32) - uoff;
+    firma v_url: u32 = mkt_new_str_from_slice(a, uoff, ulen);
+
+    firma off_obj: u32 = json_new_object(a);
+    firma v_reason: u32 = mkt_new_str_from_slice(a, reason_off, reason_len);
+    firma v_local_only: u32 = json_new_bool(a, 1);
+    firma _o1 = mkt_obj_put_lit(a, off_obj, 5, v_reason);
+    firma _o2 = mkt_obj_put_lit(a, off_obj, 6, v_local_only);
+
+    firma _1 = mkt_obj_put_lit(a, root, 1, v_ver);
+    firma _2 = mkt_obj_put_lit(a, root, 2, v_mode);
+    firma _3 = mkt_obj_put_lit(a, root, 3, v_url);
+    firma _4 = mkt_obj_put_lit(a, root, 4, off_obj);
+    firma _5 = mkt_obj_put_lit(a, root, 7, (*st).node_library);
+    firma _6 = mkt_obj_put_lit(a, root, 8, (*st).node_local_manifest);
+    firma _7 = mkt_obj_put_lit(a, root, 9, (*st).node_catalog);
+
+    (*a).out_len = 0;
+    firma _e = json_encode(a, root);
+    (*st).payload_type = MKT_PAYLOAD_OFFLINE;
+    (*st).phase = MKT_PHASE_IDLE;
+    (*st).next_poll_us = now_us + (*st).poll_interval_ms * 1000;
+    (*st).req_deadline_us = 0;
+    redde MKT_ACT_PUBLISH;
+}
+
+functio mkt_build_online_snapshot(
+    st: &mutabilis MktState,
+    a: &mutabilis JsonArena,
+    now_us: u64
+) -> u8 {
+    firma root: u32 = json_new_object(a);
+    firma v_ver: u32 = json_new_i64(a, 1);
+    firma v_mode: u32 = mkt_new_lit_str(a, 14); // "online"
+
+    firma uoff: u32 = mkt_str_begin(a);
+    firma _u = mkt_str_push_url(a, st);
+    firma ulen: u32 = ((*a).str_len sicut u32) - uoff;
+    firma v_url: u32 = mkt_new_str_from_slice(a, uoff, ulen);
+
+    // Pairing object: {"code": <str|null>, "status": <status>, "uri": <str|null>}
+    firma p_obj: u32 = json_new_object(a);
+    firma _p1 = mkt_obj_put_lit(a, p_obj, 22, (*st).node_pairing);
+    mutabilis v_code: u32 = json_new_null(a);
+    mutabilis v_uri: u32 = json_new_null(a);
+    si (*st).has_code ne 0 {
+        firma coff: u32 = mkt_str_begin(a);
+        mutabilis ci: mensura = 0;
+        dum ci lt (*st).code_len terminus 64 {
+            firma _cx = mkt_str_push(a, (*st).code_buf[ci]);
+            ci = ci + 1;
+        }
+        firma clen: u32 = ((*a).str_len sicut u32) - coff;
+        v_code = mkt_new_str_from_slice(a, coff, clen);
+
+        firma urioff: u32 = mkt_str_begin(a);
+        mutabilis ui: mensura = 0;
+        dum ui lt (*st).uri_len terminus 512 {
+            firma _ux = mkt_str_push(a, (*st).uri_buf[ui]);
+            ui = ui + 1;
+        }
+        firma urilen: u32 = ((*a).str_len sicut u32) - urioff;
+        v_uri = mkt_new_str_from_slice(a, urioff, urilen);
+    }
+    firma _p2 = mkt_obj_put_lit(a, p_obj, 23, v_code);
+    firma _p3 = mkt_obj_put_lit(a, p_obj, 24, v_uri);
+
+    firma _1 = mkt_obj_put_lit(a, root, 1, v_ver);
+    firma _2 = mkt_obj_put_lit(a, root, 2, v_mode);
+    firma _3 = mkt_obj_put_lit(a, root, 3, v_url);
+    firma _4 = mkt_obj_put_lit(a, root, 10, p_obj);
+    firma _5 = mkt_obj_put_lit(a, root, 11, (*st).node_caps);
+    firma _6 = mkt_obj_put_lit(a, root, 12, (*st).node_slots);
+    firma _7 = mkt_obj_put_lit(a, root, 13, (*st).node_events);
+    firma _8 = mkt_obj_put_lit(a, root, 7, (*st).node_library);
+    firma _9 = mkt_obj_put_lit(a, root, 8, (*st).node_bridge_manifest);
+    firma _a = mkt_obj_put_lit(a, root, 9, (*st).node_catalog);
+
+    (*a).out_len = 0;
+    firma _e = json_encode(a, root);
+    (*st).payload_type = MKT_PAYLOAD_STATUS;
+    (*st).phase = MKT_PHASE_IDLE;
+    (*st).next_poll_us = now_us + (*st).poll_interval_ms * 1000;
+    (*st).req_deadline_us = 0;
+    redde MKT_ACT_PUBLISH;
+}
+
+// ============================================================================
+// State machine transitions
+// ============================================================================
+
+functio mkt_cycle_start_http(
+    st: &mutabilis MktState,
+    a: &mutabilis JsonArena,
+    now_us: u64
+) -> u8 {
+    si (*st).url_valid eq 0 {
+        firma roff: u32 = mkt_push_lit(a, 29); // "unsupported bridge URL: "
+        firma _u = mkt_str_push_url(a, st);
+        firma rlen: u32 = ((*a).str_len sicut u32) - roff;
+        redde mkt_build_offline_snapshot(st, a, roff, rlen, now_us);
+    }
+    (*st).phase = MKT_PHASE_PAIRING;
+    firma _b = mkt_build_request(st, MKT_PHASE_PAIRING);
+    (*st).req_deadline_us = now_us + MKT_HTTP_TIMEOUT_US;
+    redde MKT_ACT_HTTP_GET;
+}
+
+functio mkt_parse_http_json_or_err(a: &mutabilis JsonArena, ok: u8) -> u32 {
+    si ok eq 0 {
+        firma eoff: u32 = mkt_str_begin(a);
+        firma ilen: mensura = (*a).inp_len;
+        firma _e = mkt_str_push_inp(a, 0, ilen);
+        firma elen: u32 = ((*a).str_len sicut u32) - eoff;
+        redde mkt_make_err_obj(a, eoff, elen);
+    }
+    firma _b = mkt_extract_http_body(a);
+    firma parsed: u32 = json_parse(a);
+    si parsed ne JSON_NONE {
+        redde parsed;
+    }
+    firma eoff: u32 = mkt_push_lit(a, 28); // "bridge JSON decode failed: "
+    mutabilis i: mensura = 0;
+    dum i lt (*a).err_len terminus 256 {
+        firma eb: u8 = (*a).err_buf[i];
+        firma _x = mkt_str_push(a, eb);
+        i = i + 1;
+    }
+    firma elen: u32 = ((*a).str_len sicut u32) - eoff;
+    redde mkt_make_err_obj(a, eoff, elen);
+}
+
+functio mkt_on_http_response(
+    st: &mutabilis MktState,
+    a: &mutabilis JsonArena,
+    ok: u8,
+    now_us: u64
+) -> u8 {
+    si (*st).phase eq MKT_PHASE_PAIRING {
+        si ok eq 0 {
+            firma roff: u32 = mkt_str_begin(a);
+            firma ilen: mensura = (*a).inp_len;
+            firma _r = mkt_str_push_inp(a, 0, ilen);
+            firma rlen: u32 = ((*a).str_len sicut u32) - roff;
+            redde mkt_build_offline_snapshot(st, a, roff, rlen, now_us);
+        }
+        firma _b = mkt_extract_http_body(a);
+        firma parsed: u32 = json_parse(a);
+        si parsed eq JSON_NONE {
+            firma roff: u32 = mkt_push_lit(a, 28);
+            mutabilis i: mensura = 0;
+            dum i lt (*a).err_len terminus 256 {
+                firma eb: u8 = (*a).err_buf[i];
+        firma _x = mkt_str_push(a, eb);
+                i = i + 1;
+            }
+            firma rlen: u32 = ((*a).str_len sicut u32) - roff;
+            redde mkt_build_offline_snapshot(st, a, roff, rlen, now_us);
+        }
+        (*st).has_last_online = 1;
+        (*st).last_online_us = now_us;
+        (*st).node_pairing = parsed;
+        (*st).phase = MKT_PHASE_CAPS;
+        firma _req = mkt_build_request(st, MKT_PHASE_CAPS);
+        (*st).req_deadline_us = now_us + MKT_HTTP_TIMEOUT_US;
+        redde MKT_ACT_HTTP_GET;
+    }
+
+    si (*st).phase eq MKT_PHASE_CAPS {
+        (*st).node_caps = mkt_parse_http_json_or_err(a, ok);
+        (*st).phase = MKT_PHASE_SLOTS;
+        firma _req = mkt_build_request(st, MKT_PHASE_SLOTS);
+        (*st).req_deadline_us = now_us + MKT_HTTP_TIMEOUT_US;
+        redde MKT_ACT_HTTP_GET;
+    }
+
+    si (*st).phase eq MKT_PHASE_SLOTS {
+        (*st).node_slots = mkt_parse_http_json_or_err(a, ok);
+        (*st).phase = MKT_PHASE_EVENTS;
+        firma _req = mkt_build_request(st, MKT_PHASE_EVENTS);
+        (*st).req_deadline_us = now_us + MKT_HTTP_TIMEOUT_US;
+        redde MKT_ACT_HTTP_GET;
+    }
+
+    si (*st).phase eq MKT_PHASE_EVENTS {
+        (*st).node_events = mkt_parse_http_json_or_err(a, ok);
+        (*st).phase = MKT_PHASE_MANIFEST;
+        firma _req = mkt_build_request(st, MKT_PHASE_MANIFEST);
+        (*st).req_deadline_us = now_us + MKT_HTTP_TIMEOUT_US;
+        redde MKT_ACT_HTTP_GET;
+    }
+
+    si (*st).phase eq MKT_PHASE_MANIFEST {
+        mutabilis mf: u32 = (*st).node_local_manifest;
+        si ok ne 0 {
+            firma _b = mkt_extract_http_body(a);
+            firma parsed: u32 = json_parse(a);
+            si parsed ne JSON_NONE {
+                mf = parsed;
+            }
+        }
+        (*st).node_bridge_manifest = mf;
+        redde mkt_build_online_snapshot(st, a, now_us);
+    }
+
+    redde MKT_ACT_NONE;
+}

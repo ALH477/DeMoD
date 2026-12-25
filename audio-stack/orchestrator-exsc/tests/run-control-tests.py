@@ -324,7 +324,7 @@ def run_suite(driver: Driver, golden_dir: str):
                     req_exact += 1
                     total_exact += 1
 
-            elif kind == "rt_cmds":
+            elif kind == "rt_cmds" and req_count > 0:
                 cmd_count += len(payload)
                 total_cmds += len(payload)
                 if len(emitted_cmds) != len(payload):

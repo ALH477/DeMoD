@@ -1,0 +1,206 @@
+// audio-stack/orchestrator-exsc/src/bt_midi.exsc
+// Pure Exsecutor BLE-MIDI state-diff & wire encoder.
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Mirrors DeMoD.BT.Bridge (audio-stack/orchestrator/src/DeMoD/BT/Bridge.hs):
+//   - Pitch wheel on channel 16 (status 0xEF): 14-bit centred at 8192 over
+//     +-2 semitones around the detected MIDI note, emitted when |df| > 0.1 Hz
+//     or MIDI note changed.
+//   - FX param CC #0 on slot channel 0..15 (status 0xB0|slot): emitted when
+//     |dv| > 1e-4, value clamped [0,1] scaled to 0..127.
+//   - FX bypass mask CC #127 on all 16 channels (status 0xB0|slot): emitted
+//     whenever bypass_mask changes (0 = active, 127 = bypassed).
+//   - Tempo Program Change on channel 1 (status 0xC0): emitted when BPM
+//     changes, clamped to 0..127 (2-byte message).
+//   - Zero syscalls, zero heap allocation.
+
+firma BT_MAX_MSGS: mensura = 40;
+
+structura BtMidiState {
+    pitch_hz: f32
+    pitch_conf: f32
+    midi_note: i64
+    bpm: f32
+    beat_count: u64
+    fx_bypass_mask: u32
+    fx_params: acies<f32, 16>
+}
+
+structura BtMidiOut {
+    count: mensura
+    len: acies<u8, 40>
+    b0: acies<u8, 40>
+    b1: acies<u8, 40>
+    b2: acies<u8, 40>
+}
+
+functio bt_init(st: &mutabilis BtMidiState) -> u8 {
+    (*st).pitch_hz = 0.0;
+    (*st).pitch_conf = 0.0;
+    (*st).midi_note = 0 - 1;
+    (*st).bpm = 120.0;
+    (*st).beat_count = 0;
+    (*st).fx_bypass_mask = 0;
+    mutabilis i: mensura = 0;
+    dum i lt 16 terminus 16 {
+        (*st).fx_params[i] = 0.0;
+        i = i + 1;
+    }
+    redde 1;
+}
+
+functio bt_out_reset(out: &mutabilis BtMidiOut) -> u8 {
+    (*out).count = 0;
+    redde 1;
+}
+
+functio bt_emit2(out: &mutabilis BtMidiOut, x0: u8, x1: u8) -> u8 {
+    si (*out).count ge BT_MAX_MSGS { redde 0; }
+    firma idx: mensura = (*out).count;
+    (*out).len[idx] = 2;
+    (*out).b0[idx] = x0;
+    (*out).b1[idx] = x1;
+    (*out).b2[idx] = 0;
+    (*out).count = idx + 1;
+    redde 1;
+}
+
+functio bt_emit3(out: &mutabilis BtMidiOut, x0: u8, x1: u8, x2: u8) -> u8 {
+    si (*out).count ge BT_MAX_MSGS { redde 0; }
+    firma idx: mensura = (*out).count;
+    (*out).len[idx] = 3;
+    (*out).b0[idx] = x0;
+    (*out).b1[idx] = x1;
+    (*out).b2[idx] = x2;
+    (*out).count = idx + 1;
+    redde 1;
+}
+
+functio bt_mod_u8(x: u8, m: u8) -> u8 {
+    redde x - (x / m) * m;
+}
+
+functio bt_mod_u32(x: u32, m: u32) -> u32 {
+    redde x - (x / m) * m;
+}
+
+functio bt_emit_cc(out: &mutabilis BtMidiOut, channel: u8, cc: u8, val: u8) -> u8 {
+    firma status: u8 = 176 + bt_mod_u8(channel, 16); // 0xB0 | ch
+    redde bt_emit3(out, status, bt_mod_u8(cc, 128), bt_mod_u8(val, 128));
+}
+
+functio bt_emit_pc(out: &mutabilis BtMidiOut, channel: u8, pc: u8) -> u8 {
+    firma status: u8 = 192 + bt_mod_u8(channel, 16); // 0xC0 | ch
+    redde bt_emit2(out, status, bt_mod_u8(pc, 128));
+}
+
+functio bt_emit_pitch_wheel(out: &mutabilis BtMidiOut, channel: u8, value: u32) -> u8 {
+    firma status: u8 = 224 + bt_mod_u8(channel, 16); // 0xE0 | ch
+    firma lsb: u8 = bt_mod_u32(value, 128) sicut u8;
+    firma msb: u8 = bt_mod_u32(value / 128, 128) sicut u8;
+    redde bt_emit3(out, status, lsb, msb);
+}
+
+functio bt_ref_pitch_hz(midi_note: i64) -> f64 {
+    si midi_note lt 0 {
+        redde 440.0;
+    }
+    redde ul_midi_to_freq(midi_note);
+}
+
+functio bt_pitch_wheel_value(hz_f32: f32, ref_hz: f64) -> u32 {
+    si hz_f32 eq 0.0 {
+        redde 8192;
+    }
+    firma hz: f64 = hz_f32 sicut f64;
+    si hz le 0.0 vel ref_hz le 0.0 {
+        redde 8192;
+    }
+    firma semitones: f64 = ul_log2_f64(hz / ref_hz) * 12.0;
+    firma scaled: i64 = ul_round_i64(8192.0 + semitones * 4096.0);
+    si scaled lt 0 { redde 0; }
+    si scaled gt 16383 { redde 16383; }
+    redde scaled sicut u32;
+}
+
+functio bt_float_to_cc(v_f32: f32) -> u8 {
+    mutabilis v: f64 = v_f32 sicut f64;
+    si v lt 0.0 { v = 0.0; }
+    si v gt 1.0 { v = 1.0; }
+    firma r: i64 = ul_round_i64(v * 127.0);
+    si r lt 0 { redde 0; }
+    si r gt 127 { redde 127; }
+    redde r sicut u8;
+}
+
+// Diff a new snapshot against cached BtMidiState, emit MIDI messages into out,
+// and update cached state. Matches DeMoD.BT.Bridge.publishDiffs order:
+//   1. Pitch wheel (ch 15)
+//   2. FX params (ch 0..15, CC #0)
+//   3. FX bypass mask (ch 0..15, CC #127)
+//   4. Tempo (ch 0, PC)
+functio bt_step_diff(
+    st: &mutabilis BtMidiState,
+    cur: &mutabilis BtMidiState,
+    out: &mutabilis BtMidiOut
+) -> mensura {
+    firma _r = bt_out_reset(out);
+
+    // 1. Pitch
+    firma dh: f64 = ul_abs_f64(((*st).pitch_hz sicut f64) - ((*cur).pitch_hz sicut f64));
+    si dh gt 0.1 vel (*st).midi_note ne (*cur).midi_note {
+        firma ref_hz: f64 = bt_ref_pitch_hz((*cur).midi_note);
+        firma wheel: u32 = bt_pitch_wheel_value((*cur).pitch_hz, ref_hz);
+        firma _pw = bt_emit_pitch_wheel(out, 15, wheel);
+    }
+
+    // 2. FX params
+    mutabilis slot: mensura = 0;
+    dum slot lt 16 terminus 16 {
+        firma dv: f64 = ul_abs_f64(((*st).fx_params[slot] sicut f64) - ((*cur).fx_params[slot] sicut f64));
+        si dv gt 0.0001 {
+            firma val: u8 = bt_float_to_cc((*cur).fx_params[slot]);
+            firma _cc = bt_emit_cc(out, slot sicut u8, 0, val);
+        }
+        slot = slot + 1;
+    }
+
+    // 3. FX bypass mask
+    si (*st).fx_bypass_mask ne (*cur).fx_bypass_mask {
+        mutabilis mask: u32 = (*cur).fx_bypass_mask;
+        mutabilis bslot: mensura = 0;
+        dum bslot lt 16 terminus 16 {
+            firma bit: u32 = bt_mod_u32(mask, 2);
+            mask = mask / 2;
+            mutabilis bval: u8 = 0;
+            si bit ne 0 { bval = 127; }
+            firma _bc = bt_emit_cc(out, bslot sicut u8, 127, bval);
+            bslot = bslot + 1;
+        }
+    }
+
+    // 4. Tempo
+    si (*st).bpm ne (*cur).bpm {
+        mutabilis pc_i: i64 = ul_round_i64((*cur).bpm sicut f64);
+        si pc_i lt 0 { pc_i = 0; }
+        si pc_i gt 127 { pc_i = 127; }
+        firma _pc = bt_emit_pc(out, 0, pc_i sicut u8);
+    }
+
+    // Commit cached state
+    (*st).pitch_hz = (*cur).pitch_hz;
+    (*st).pitch_conf = (*cur).pitch_conf;
+    (*st).midi_note = (*cur).midi_note;
+    (*st).bpm = (*cur).bpm;
+    (*st).beat_count = (*cur).beat_count;
+    (*st).fx_bypass_mask = (*cur).fx_bypass_mask;
+    mutabilis k: mensura = 0;
+    dum k lt 16 terminus 16 {
+        (*st).fx_params[k] = (*cur).fx_params[k];
+        k = k + 1;
+    }
+
+    redde (*out).count;
+}
