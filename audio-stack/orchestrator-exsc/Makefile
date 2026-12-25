@@ -1,0 +1,61 @@
+# audio-stack/orchestrator-exsc/Makefile -- build the Exsecutor orchestrator core.
+#
+# Copyright (C) 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+#
+#   make                   emit C11 and build build/json-test with $(CC)
+#   make emit-c            emit build/json-test.gen.c on an x86-64 host
+#   make build-from-c      compile pre-emitted build/json-test.gen.c with $(CC)
+#                          (e.g. CC='riscv64-linux-gnu-gcc -static' make build-from-c)
+#   make ref               build build/json-test.ref (freestanding x86-64 fasmg)
+#   make check             run JSON codec tests (and C11-vs-fasmg parity if ref exists)
+#   make clean             remove build/
+
+EXSECUTOR_DIR ?= /workspace/src/exsecutor
+EXSC          ?= $(EXSECUTOR_DIR)/build/exsc
+CC            ?= cc
+FASMG         ?= /nix/store/80n8zjni6nc3lbnf86xp5pzih4fhpbzp-fasmg-l8vn/bin/fasmg
+FASMG_INCLUDE ?= $(EXSECUTOR_DIR)/vendor/fasmg-x86
+SYSCALL_AUDIT ?= $(EXSECUTOR_DIR)/tools/syscall-audit.sh
+
+CFLAGS ?= -std=c11 -O2 -Wall -Wextra -ffp-contract=off -fno-fast-math
+
+JSON_SRCS  := src/json.exsc src/json_test_main.exsc
+JSON_HOST  := src/hospes_json_test.c
+BUILD      := build
+GEN_C      := $(BUILD)/json-test.gen.c
+BIN        := $(BUILD)/json-test
+REF        := $(BIN).ref
+
+.PHONY: all emit-c build-from-c ref check clean
+
+all: $(BIN)
+
+emit-c: $(GEN_C)
+
+build-from-c: $(GEN_C) $(JSON_HOST)
+	$(CC) $(CFLAGS) $(GEN_C) $(JSON_HOST) -o $(BIN)
+
+ref: $(REF)
+
+$(BUILD):
+	mkdir -p $@
+
+$(GEN_C): $(JSON_SRCS) | $(BUILD)
+	$(EXSC) aedifica --hospes x86_64-linux --emitte c $(JSON_SRCS) -o $@
+
+$(BIN): $(GEN_C) $(JSON_HOST)
+	$(CC) $(CFLAGS) $(GEN_C) $(JSON_HOST) -o $@
+
+$(BUILD)/json-test.asm: $(JSON_SRCS) | $(BUILD)
+	$(EXSC) aedifica --hospes x86_64-linux $(JSON_SRCS) -o $@
+
+$(REF): $(BUILD)/json-test.asm
+	INCLUDE=$(FASMG_INCLUDE) $(FASMG) $< $@
+	chmod +x $@
+
+check: $(BIN)
+	python3 tests/run-json-tests.py --bin "$(BIN)" $(if $(wildcard $(REF)),--ref "$(REF)",)
+
+clean:
+	rm -rf $(BUILD)
