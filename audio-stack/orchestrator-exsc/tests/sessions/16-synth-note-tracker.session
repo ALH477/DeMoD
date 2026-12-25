@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+# Synth note tracker (--synth): fake_rt pushes a 440 Hz sine (A4, MIDI 69) at
+# 48 kHz into the event ring. After two stable in-tune YIN windows, the
+# hysteretic note tracker pushes NoteOn (20, slot=0, note=69, vel=100) to the
+# command ring and logs [tracker] NoteOn 69.
+normalize-timing-counters
+arg --rt-core 2 --synth
+env FAKE_RT_TONE_HZ=440 FAKE_RT_CALLBACKS=count
+wait-running
+sleep 1500
+dump snapshot
+rt-cmds
+log

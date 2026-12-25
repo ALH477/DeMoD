@@ -28,7 +28,8 @@ HOST_LIBS  ?= -lrt
 JSON_SRCS  := src/json.exsc src/json_test_main.exsc
 CTL_SRCS   := src/json.exsc src/control.exsc src/control_test_main.exsc
 SUP_SRCS   := src/argv.exsc src/supervisor.exsc src/supervisor_test_main.exsc
-ORCH_SRCS  := src/json.exsc src/control.exsc src/argv.exsc src/supervisor.exsc src/orchestrator_bridge.exsc
+UL_SRCS    := src/ulation.exsc src/ulation_test_main.exsc
+ORCH_SRCS  := src/json.exsc src/control.exsc src/argv.exsc src/supervisor.exsc src/ulation.exsc src/orchestrator_bridge.exsc
 
 JSON_HOST  := src/hospes_json_test.c
 ORCH_HOST  := src/hospes_orchestrator.c
@@ -48,6 +49,10 @@ SUP_GEN_C  := $(BUILD)/supervisor-test.gen.c
 SUP_BIN    := $(BUILD)/supervisor-test
 SUP_REF    := $(SUP_BIN).ref
 
+UL_GEN_C   := $(BUILD)/ulation-test.gen.c
+UL_BIN     := $(BUILD)/ulation-test
+UL_REF     := $(UL_BIN).ref
+
 ORCH_GEN_C := $(BUILD)/orchestrator-core.gen.c
 ORCH_BIN   := $(BUILD)/demod-orchestrator-exsc
 
@@ -55,13 +60,13 @@ ORCH_BIN   := $(BUILD)/demod-orchestrator-exsc
         build-from-c build-from-c-supervisor build-from-generated \
         ref ref-supervisor check check-supervisor check-differential clean
 
-all: $(BIN) $(CTL_BIN) $(SUP_BIN) $(ORCH_BIN)
+all: $(BIN) $(CTL_BIN) $(SUP_BIN) $(UL_BIN) $(ORCH_BIN)
 
 orchestrator: $(ORCH_BIN)
 
 supervisor: $(SUP_BIN)
 
-emit-c: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(ORCH_GEN_C)
+emit-c: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(UL_GEN_C) $(ORCH_GEN_C)
 
 emit-c-supervisor: $(SUP_GEN_C)
 
@@ -71,22 +76,25 @@ $(BUILD):
 $(GENERATED):
 	mkdir -p $@
 
-sync-generated: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(ORCH_GEN_C) | $(GENERATED)
+sync-generated: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(UL_GEN_C) $(ORCH_GEN_C) | $(GENERATED)
 	cp $(GEN_C) $(GENERATED)/json-test.gen.c
 	cp $(CTL_GEN_C) $(GENERATED)/control-test.gen.c
 	cp $(SUP_GEN_C) $(GENERATED)/supervisor-test.gen.c
+	cp $(UL_GEN_C) $(GENERATED)/ulation-test.gen.c
 	cp $(ORCH_GEN_C) $(GENERATED)/orchestrator-core.gen.c
 
-check-generated: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(ORCH_GEN_C)
+check-generated: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(UL_GEN_C) $(ORCH_GEN_C)
 	diff -u $(GENERATED)/json-test.gen.c $(GEN_C)
 	diff -u $(GENERATED)/control-test.gen.c $(CTL_GEN_C)
 	diff -u $(GENERATED)/supervisor-test.gen.c $(SUP_GEN_C)
+	diff -u $(GENERATED)/ulation-test.gen.c $(UL_GEN_C)
 	diff -u $(GENERATED)/orchestrator-core.gen.c $(ORCH_GEN_C)
 
-build-from-c: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(ORCH_GEN_C) $(JSON_HOST) $(ORCH_HOST)
+build-from-c: $(GEN_C) $(CTL_GEN_C) $(SUP_GEN_C) $(UL_GEN_C) $(ORCH_GEN_C) $(JSON_HOST) $(ORCH_HOST)
 	$(CC) $(CFLAGS) $(GEN_C) $(JSON_HOST) -o $(BIN)
 	$(CC) $(CFLAGS) $(CTL_GEN_C) $(JSON_HOST) -o $(CTL_BIN)
 	$(CC) $(CFLAGS) $(SUP_GEN_C) $(JSON_HOST) -o $(SUP_BIN)
+	$(CC) $(CFLAGS) $(UL_GEN_C) $(JSON_HOST) -o $(UL_BIN)
 	$(CC) $(CFLAGS) $(ORCH_GEN_C) $(ORCH_HOST) -o $(ORCH_BIN) $(HOST_LIBS)
 
 build-from-c-supervisor: $(SUP_GEN_C) $(JSON_HOST)
@@ -96,9 +104,10 @@ build-from-generated: $(JSON_HOST) $(ORCH_HOST) | $(BUILD)
 	$(CC) $(CFLAGS) $(GENERATED)/json-test.gen.c $(JSON_HOST) -o $(BIN)
 	$(CC) $(CFLAGS) $(GENERATED)/control-test.gen.c $(JSON_HOST) -o $(CTL_BIN)
 	$(CC) $(CFLAGS) $(GENERATED)/supervisor-test.gen.c $(JSON_HOST) -o $(SUP_BIN)
+	$(CC) $(CFLAGS) $(GENERATED)/ulation-test.gen.c $(JSON_HOST) -o $(UL_BIN)
 	$(CC) $(CFLAGS) $(GENERATED)/orchestrator-core.gen.c $(ORCH_HOST) -o $(ORCH_BIN) $(HOST_LIBS)
 
-ref: $(REF) $(CTL_REF) $(SUP_REF)
+ref: $(REF) $(CTL_REF) $(SUP_REF) $(UL_REF)
 
 ref-supervisor: $(SUP_REF)
 
@@ -138,6 +147,19 @@ $(BUILD)/supervisor-test.asm: $(SUP_SRCS) | $(BUILD)
 	$(EXSC) aedifica --hospes x86_64-linux $(SUP_SRCS) -o $@
 
 $(SUP_REF): $(BUILD)/supervisor-test.asm
+	INCLUDE=$(FASMG_INCLUDE) $(FASMG) $< $@
+	chmod +x $@
+
+$(UL_GEN_C): $(UL_SRCS) | $(BUILD)
+	$(EXSC) aedifica --hospes x86_64-linux --emitte c $(UL_SRCS) -o $@
+
+$(UL_BIN): $(UL_GEN_C) $(JSON_HOST)
+	$(CC) $(CFLAGS) $(UL_GEN_C) $(JSON_HOST) -o $@
+
+$(BUILD)/ulation-test.asm: $(UL_SRCS) | $(BUILD)
+	$(EXSC) aedifica --hospes x86_64-linux $(UL_SRCS) -o $@
+
+$(UL_REF): $(BUILD)/ulation-test.asm
 	INCLUDE=$(FASMG_INCLUDE) $(FASMG) $< $@
 	chmod +x $@
 

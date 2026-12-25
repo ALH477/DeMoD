@@ -1,0 +1,386 @@
+// audio-stack/orchestrator-exsc/src/ulation_test_main.exsc
+// Host-less stdin/stdout test entry for pure-Exsecutor Ulation & NoteTracker.
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Derives only ambitus (stdin/stdout) from Mundus so the freestanding x86-64
+// fasmg build uses only read, write and exit_group.
+
+firma UT_MAX_LINE: mensura = 2048;
+
+structura UtLine {
+    buf: acies<u8, 2048>
+    len: mensura
+    pos: mensura
+}
+
+functio ut_skip_ws(lb: &mutabilis UtLine) -> u8 {
+    dum (*lb).pos lt (*lb).len terminus 2048 {
+        firma ch: u8 = (*lb).buf[(*lb).pos];
+        si ch eq 32 vel ch eq 9 {
+            (*lb).pos = (*lb).pos + 1;
+        } aliter {
+            rumpe;
+        }
+    }
+    redde 1;
+}
+
+functio ut_parse_u64(lb: &mutabilis UtLine) -> u64 {
+    firma _s = ut_skip_ws(lb);
+    mutabilis v: u64 = 0;
+    dum (*lb).pos lt (*lb).len terminus 64 {
+        firma ch: u8 = (*lb).buf[(*lb).pos];
+        si ch ge 48 et ch le 57 {
+            v = v * 10 + ((ch - 48) sicut u64);
+            (*lb).pos = (*lb).pos + 1;
+        } aliter {
+            rumpe;
+        }
+    }
+    redde v;
+}
+
+functio ut_parse_i64(lb: &mutabilis UtLine) -> i64 {
+    firma _s = ut_skip_ws(lb);
+    mutabilis neg: u8 = 0;
+    si (*lb).pos lt (*lb).len {
+        si (*lb).buf[(*lb).pos] eq 45 {
+            neg = 1;
+            (*lb).pos = (*lb).pos + 1;
+        }
+    }
+    firma mag: u64 = ut_parse_u64(lb);
+    si neg ne 0 {
+        redde 0 - (mag sicut i64);
+    }
+    redde mag sicut i64;
+}
+
+functio ut_write_u64(s: Scriptor, v: u64) -> mensura {
+    si v eq 0 {
+        redde s.scribe_octeto(48);
+    }
+    mutabilis digits: acies<u8, 24> = [0; 24];
+    mutabilis n: mensura = 0;
+    mutabilis rem: u64 = v;
+    dum rem gt 0 terminus 24 {
+        firma q: u64 = rem / 10;
+        firma d: u64 = rem - q * 10;
+        digits[n] = (48 + d) sicut u8;
+        n = n + 1;
+        rem = q;
+    }
+    mutabilis w: mensura = 0;
+    mutabilis i: mensura = n;
+    dum i gt 0 terminus 24 {
+        i = i - 1;
+        w = w + s.scribe_octeto(digits[i]);
+    }
+    redde w;
+}
+
+functio ut_write_i64(s: Scriptor, v: i64) -> mensura {
+    mutabilis w: mensura = 0;
+    si v lt 0 {
+        w = w + s.scribe_octeto(45);
+        w = w + ut_write_u64(s, (0 - v) sicut u64);
+        redde w;
+    }
+    redde ut_write_u64(s, v sicut u64);
+}
+
+functio ut_write_name(s: Scriptor, midi: i64) -> mensura {
+    mutabilis nb: acies<u8, 8> = [0; 8];
+    firma nlen: mensura = ul_midi_note_name(midi, nb);
+    mutabilis w: mensura = 0;
+    per i in 0..nlen {
+        w = w + s.scribe_octeto(nb[i]);
+    }
+    redde w;
+}
+
+functio ut_write_nt_out(s: Scriptor, out: &mutabilis NoteTrackerOut) -> u8 {
+    firma _1 = s.scribe("OK count=");
+    firma _2 = ut_write_u64(s, (*out).count sicut u64);
+    firma _3 = s.scribe(" dropped=");
+    firma _4 = ut_write_u64(s, (*out).dropped sicut u64);
+    firma _5 = s.scribe(" ev=[");
+    per i in 0..(*out).count {
+        si i gt 0 {
+            firma _c = s.scribe(",");
+        }
+        si (*out).ev_type[i] eq NT_EVT_NOTE_ON {
+            firma _a = s.scribe("ON(");
+        } aliter {
+            firma _a = s.scribe("OFF(");
+        }
+        firma _b = ut_write_i64(s, (*out).ev_slot[i]);
+        firma _d = s.scribe(":");
+        firma _e = ut_write_i64(s, (*out).ev_note[i]);
+        firma _f = s.scribe(":");
+        firma _g = ut_write_i64(s, (*out).ev_vel[i]);
+        firma _h = s.scribe(")");
+    }
+    firma _9 = s.scribe("]");
+    firma _nl = s.scribe_octeto(10);
+    redde 1;
+}
+
+functio ut_handle_line(
+    ul: &mutabilis UlationState,
+    nt: &mutabilis NoteTrackerState,
+    nt_out: &mutabilis NoteTrackerOut,
+    lb: &mutabilis UtLine,
+    s: Scriptor
+) -> u8 {
+    firma _ws = ut_skip_ws(lb);
+    si (*lb).pos ge (*lb).len {
+        redde 1;
+    }
+    firma op: u8 = (*lb).buf[(*lb).pos];
+    (*lb).pos = (*lb).pos + 1;
+
+    // R: reset
+    si op eq 82 {
+        firma _u = ul_init(ul);
+        firma _n = nt_init(nt, 0);
+        firma _w = s.scribe("OK");
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // E <0|1>: init note tracker enabled/disabled
+    si op eq 69 {
+        firma en: u64 = ut_parse_u64(lb);
+        firma _n = nt_init(nt, en sicut u8);
+        firma _w = s.scribe("OK");
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // M <freq_micro>: test pitch math helpers
+    si op eq 77 {
+        firma f_micro: i64 = ut_parse_i64(lb);
+        firma freq: f64 = (f_micro sicut f64) * 1.0e-6;
+        firma midi: i64 = ul_freq_to_midi(freq);
+        mutabilis m2f_micro: i64 = 0;
+        mutabilis cents_micro: i64 = 0;
+        mutabilis intune: u8 = 0;
+        si midi ge 0 {
+            firma m2f: f64 = ul_midi_to_freq(midi);
+            m2f_micro = ul_round_i64(m2f * 1.0e6);
+            firma cents: f64 = ul_freq_to_cents(freq, midi);
+            cents_micro = ul_round_i64(cents * 1.0e6);
+            intune = ul_is_in_tune(cents);
+        }
+        firma _1 = s.scribe("OK midi=");
+        firma _2 = ut_write_i64(s, midi);
+        firma _3 = s.scribe(" name=");
+        firma _4 = ut_write_name(s, midi);
+        firma _5 = s.scribe(" m2f=");
+        firma _6 = ut_write_i64(s, m2f_micro);
+        firma _7 = s.scribe(" cents=");
+        firma _8 = ut_write_i64(s, cents_micro);
+        firma _9 = s.scribe(" intune=");
+        firma _a = ut_write_u64(s, intune sicut u64);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // N: feed NaN sentinel
+    si op eq 78 {
+        firma z: f32 = 0.0;
+        firma nan_v: f32 = z / z;
+        firma hop: u8 = ul_feed_float(ul, nan_v);
+        firma _1 = s.scribe("OK hop=");
+        firma _2 = ut_write_u64(s, hop sicut u64);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // V <int_val>: feed integer event code / payload as f32
+    si op eq 86 {
+        firma v: i64 = ut_parse_i64(lb);
+        firma hop: u8 = ul_feed_float(ul, v sicut f32);
+        firma _1 = s.scribe("OK hop=");
+        firma _2 = ut_write_u64(s, hop sicut u64);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // S <count> <v0> <v1> ... : feed count f32 samples (each scaled by 1e-7)
+    si op eq 83 {
+        firma cnt: u64 = ut_parse_u64(lb);
+        mutabilis hop: u8 = 0;
+        mutabilis i: u64 = 0;
+        dum i lt cnt terminus 256 {
+            firma raw: i64 = ut_parse_i64(lb);
+            firma sf: f32 = ((raw sicut f64) * 1.0e-7) sicut f32;
+            firma h: u8 = ul_feed_float(ul, sf);
+            si h ne 0 { hop = 1; }
+            i = i + 1;
+        }
+        firma _1 = s.scribe("OK hop=");
+        firma _2 = ut_write_u64(s, hop sicut u64);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // D: step hop and run YIN
+    si op eq 68 {
+        firma stepped: u8 = ul_step_hop(ul);
+        firma fm: i64 = ul_round_i64((*ul).last_freq * 1000.0);
+        firma c10k: i64 = ul_round_i64((*ul).last_conf * 10000.0);
+        firma _1 = s.scribe("OK stepped=");
+        firma _2 = ut_write_u64(s, stepped sicut u64);
+        firma _3 = s.scribe(" freq_milli=");
+        firma _4 = ut_write_i64(s, fm);
+        firma _5 = s.scribe(" conf_10k=");
+        firma _6 = ut_write_i64(s, c10k);
+        firma _7 = s.scribe(" midi=");
+        firma _8 = ut_write_i64(s, (*ul).last_midi);
+        firma _9 = s.scribe(" name=");
+        firma _a = ut_write_name(s, (*ul).last_midi);
+        firma _b = s.scribe(" det=");
+        firma _c = ut_write_u64(s, (*ul).detections);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    // K <freq_milli> <conf_10k> <midi> <now_us> <cmd_avail>: inject YinResult and step NoteTracker
+    si op eq 75 {
+        firma fm: i64 = ut_parse_i64(lb);
+        firma c10k: i64 = ut_parse_i64(lb);
+        firma midi: i64 = ut_parse_i64(lb);
+        firma now_us: u64 = ut_parse_u64(lb);
+        firma avail: u64 = ut_parse_u64(lb);
+        (*ul).last_freq = (fm sicut f64) * 1.0e-3;
+        (*ul).last_conf = (c10k sicut f64) * 1.0e-4;
+        (*ul).last_midi = midi;
+        firma _t = nt_step_from_ulation(nt, ul, now_us, avail sicut mensura, nt_out);
+        firma _w = ut_write_nt_out(s, nt_out);
+        redde 1;
+    }
+
+    // T <now_us> <cmd_avail>: step NoteTracker from current UlationState
+    si op eq 84 {
+        firma now_us: u64 = ut_parse_u64(lb);
+        firma avail: u64 = ut_parse_u64(lb);
+        firma _t = nt_step_from_ulation(nt, ul, now_us, avail sicut mensura, nt_out);
+        firma _w = ut_write_nt_out(s, nt_out);
+        redde 1;
+    }
+
+    // C: print evt-ring counters
+    si op eq 67 {
+        firma _1 = s.scribe("OK pong=");
+        firma _2 = ut_write_u64(s, (*ul).evt_pongs);
+        firma _3 = s.scribe(" xrun=");
+        firma _4 = ut_write_u64(s, (*ul).evt_xruns);
+        firma _5 = s.scribe(" fx_loaded=");
+        firma _6 = ut_write_u64(s, (*ul).evt_fx_loaded);
+        firma _7 = s.scribe(" fx_error=");
+        firma _8 = ut_write_u64(s, (*ul).evt_fx_errors);
+        firma _9 = s.scribe(" unknown=");
+        firma _a = ut_write_u64(s, (*ul).evt_unknown);
+        firma _nl = s.scribe_octeto(10);
+        redde 1;
+    }
+
+    firma _e = s.scribe("ERR unknown");
+    firma _nl = s.scribe_octeto(10);
+    redde 1;
+}
+
+publica functio initium(m: Mundus) -> u8 {
+    firma a = m.ambitus();
+    sub ambitus = a;
+    firma l = Lector.ab_introitu(a);
+    firma s = Scriptor.ad_exitum(a);
+
+    mutabilis ul: UlationState = UlationState {
+        sample_rate: 48000.0,
+        threshold: 0.15,
+        min_freq: 75.0,
+        max_freq: 1400.0,
+        hop_size: UL_HOP_SIZE,
+        ring_buf: [0.0; 2048],
+        write_pos: 0,
+        since_hop: 0,
+        frame_state: UL_FS_AUDIO,
+        win_buf: [0.0; 2048],
+        df_buf: [0.0; 1024],
+        cmndf_buf: [0.0; 1024],
+        last_freq: 0.0,
+        last_conf: 0.0,
+        last_midi: -1,
+        last_period: 0.0,
+        detections: 0,
+        evt_pongs: 0,
+        evt_xruns: 0,
+        evt_fx_loaded: 0,
+        evt_fx_errors: 0,
+        evt_unknown: 0
+    };
+
+    mutabilis nt: NoteTrackerState = NoteTrackerState {
+        enabled: 0,
+        slot: 0,
+        on_threshold: 0.70,
+        off_threshold: 0.30,
+        stable_windows: 2,
+        velocity: 100,
+        has_current: 0,
+        current_note: -1,
+        has_pending: 0,
+        pending_note: -1,
+        stable_count: 0,
+        last_emit_time: 0
+    };
+
+    mutabilis nt_out: NoteTrackerOut = NoteTrackerOut {
+        count: 0,
+        dropped: 0,
+        ev_type: [0; 2],
+        ev_slot: [0; 2],
+        ev_note: [0; 2],
+        ev_vel: [0; 2]
+    };
+
+    mutabilis lb: UtLine = UtLine {
+        buf: [0; 2048],
+        len: 0,
+        pos: 0
+    };
+
+    mutabilis loop_on: u8 = 1;
+    dum loop_on eq 1 terminus 200000 {
+        mutabilis len: mensura = 0;
+        mutabilis eof: u8 = 0;
+        dum loop_on eq 1 terminus 2048 {
+            firma ch_raw: u16 = l.lege_octeto();
+            si ch_raw ge 256 {
+                eof = 1;
+                rumpe;
+            }
+            si ch_raw eq 10 {
+                rumpe;
+            }
+            si ch_raw ne 13 et len lt UT_MAX_LINE {
+                lb.buf[len] = ch_raw sicut u8;
+                len = len + 1;
+            }
+        }
+        si len gt 0 {
+            lb.len = len;
+            lb.pos = 0;
+            firma _h = ut_handle_line(ul, nt, nt_out, lb, s);
+        }
+        si eof ne 0 {
+            rumpe;
+        }
+    }
+    redde 0;
+}

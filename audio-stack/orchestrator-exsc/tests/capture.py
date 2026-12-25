@@ -862,7 +862,6 @@ def lint():
 
 
 MVP_DEFERRED_SESSIONS = {
-    "10-ulation-pitch",
     "11-marketplace-online",
     "12-marketplace-offline",
 }

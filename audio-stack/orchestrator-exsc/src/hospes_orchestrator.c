@@ -83,6 +83,9 @@
 #define ARGV_MAX_ARGS 64u
 #define ARGV_BUF_CAP  12288u
 
+#define NT_EVT_NOTE_ON  1u
+#define NT_EVT_NOTE_OFF 2u
+
 /* ---- Exsecutor C-backend exported functions ---------------------------- */
 
 /* Core module functions */
@@ -173,6 +176,34 @@ extern uint64_t exs_orch_sup_has_affinity(unsigned char *sup);
 extern uint64_t exs_orch_sup_has_sched_fifo(unsigned char *sup);
 extern uint64_t exs_orch_sup_shutdown_ms(unsigned char *sup);
 
+/* Ulation & NoteTracker bridge functions */
+extern uint64_t exs_orch_ul_init(unsigned char *ul);
+extern uint64_t exs_orch_nt_init(unsigned char *nt, uint64_t enabled);
+extern uint64_t exs_orch_ul_feed_float(unsigned char *ul, float sample);
+extern uint64_t exs_orch_ul_step_and_route(unsigned char *ul, unsigned char *ctl,
+                                           unsigned char *nt, uint64_t now_us,
+                                           uint64_t cmd_avail,
+                                           unsigned char *nt_out);
+extern uint64_t exs_orch_ul_detections(unsigned char *ul);
+extern double   exs_orch_ul_last_freq(unsigned char *ul);
+extern double   exs_orch_ul_last_conf(unsigned char *ul);
+extern uint64_t exs_orch_ul_last_midi(unsigned char *ul);
+extern uint64_t exs_orch_ul_last_freq_round(unsigned char *ul);
+extern uint64_t exs_orch_ul_last_conf_pct_round(unsigned char *ul);
+extern uint64_t exs_orch_ul_note_name_len(uint64_t midi);
+extern uint64_t exs_orch_ul_note_name_byte(uint64_t midi, uint64_t idx);
+extern uint64_t exs_orch_ul_evt_pongs(unsigned char *ul);
+extern uint64_t exs_orch_ul_evt_xruns(unsigned char *ul);
+extern uint64_t exs_orch_ul_evt_fx_loaded(unsigned char *ul);
+extern uint64_t exs_orch_ul_evt_fx_errors(unsigned char *ul);
+extern uint64_t exs_orch_ul_evt_unknown(unsigned char *ul);
+extern uint64_t exs_orch_nt_out_count(unsigned char *out);
+extern uint64_t exs_orch_nt_out_dropped(unsigned char *out);
+extern uint64_t exs_orch_nt_out_type(unsigned char *out, uint64_t idx);
+extern uint64_t exs_orch_nt_out_slot(unsigned char *out, uint64_t idx);
+extern uint64_t exs_orch_nt_out_note(unsigned char *out, uint64_t idx);
+extern uint64_t exs_orch_nt_out_vel(unsigned char *out, uint64_t idx);
+
 /* ---- Exsecutor abort hook ---------------------------------------------- */
 
 int exsrt_abortus(unsigned kind);
@@ -194,6 +225,9 @@ static _Alignas(16) unsigned char g_acts[4096];
 static _Alignas(16) unsigned char g_argv_spec[16384];
 static _Alignas(16) unsigned char g_argv_out[16384];
 static _Alignas(16) unsigned char g_arena[262144];
+static _Alignas(16) unsigned char g_ul[65536];
+static _Alignas(16) unsigned char g_nt[1024];
+static _Alignas(16) unsigned char g_nt_out[1024];
 
 /* ---- CLI configuration ------------------------------------------------- */
 
@@ -507,6 +541,50 @@ static void publish_snapshot_if_dirty(uint64_t now_us)
     demod_triple_buf_publish(g_ipc.params);
     exs_orch_snap_clear_dirty(g_ctl);
 }
+
+static void drain_evt_ring(uint64_t now_us)
+{
+    if (!g_ipc_created || !g_ipc.evt_ring) return;
+
+    float buf[256];
+    for (int batch = 0; batch < 16; batch++) {
+        size_t n = demod_spsc_pop(g_ipc.evt_ring, buf, 256);
+        if (n == 0) break;
+
+        for (size_t i = 0; i < n; i++) {
+            uint64_t hop_ready = exs_orch_ul_feed_float(g_ul, buf[i]);
+            if (hop_ready != 0) {
+                uint64_t cmd_avail = 0;
+                if (g_ipc.cmd_ring) {
+                    cmd_avail = (uint64_t)demod_spsc_available_write(g_ipc.cmd_ring);
+                }
+                exs_orch_ul_step_and_route(g_ul, g_ctl, g_nt, now_us, cmd_avail, g_nt_out);
+
+                if (exs_orch_nt_out_dropped(g_nt_out) != 0) {
+                    fprintf(stderr, "[tracker] command ring full; dropping note transition\n");
+                } else {
+                    uint64_t cnt = exs_orch_nt_out_count(g_nt_out);
+                    for (uint64_t k = 0; k < cnt; k++) {
+                        uint64_t etype = exs_orch_nt_out_type(g_nt_out, k);
+                        int64_t  slot  = (int64_t)exs_orch_nt_out_slot(g_nt_out, k);
+                        int64_t  note  = (int64_t)exs_orch_nt_out_note(g_nt_out, k);
+                        int64_t  vel   = (int64_t)exs_orch_nt_out_vel(g_nt_out, k);
+                        if (etype == NT_EVT_NOTE_ON && g_ipc.cmd_ring) {
+                            float payload[4] = { 20.0f, (float)slot, (float)note, (float)vel };
+                            (void)demod_spsc_push(g_ipc.cmd_ring, payload, 4);
+                            fprintf(stderr, "[tracker] NoteOn %lld\n", (long long)note);
+                        } else if (etype == NT_EVT_NOTE_OFF && g_ipc.cmd_ring) {
+                            float payload[3] = { 21.0f, (float)slot, (float)note };
+                            (void)demod_spsc_push(g_ipc.cmd_ring, payload, 3);
+                            fprintf(stderr, "[tracker] NoteOff %lld\n", (long long)note);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 /* ---- Child spawn & supervisor action execution ------------------------- */
 
@@ -1189,10 +1267,12 @@ int main(int argc, char **argv)
         }
     }
 
-    printf("[orchestrator] Ulation Engine stubbed (MVP; not yet ported)\n");
+    exs_orch_ul_init(g_ul);
+    printf("[orchestrator] Ulation Engine initialized\n");
     printf("[orchestrator] OSC Router initialized\n");
+    exs_orch_nt_init(g_nt, g_cfg.synth_enable ? 1u : 0u);
     if (g_cfg.synth_enable) {
-        printf("[orchestrator] --synth requested but note tracker is not yet ported in orchestrator-exsc (MVP); ignoring\n");
+        printf("[orchestrator] Synth note tracker initialized\n");
     }
     printf("[orchestrator] Supervisor initialized\n");
 
@@ -1219,6 +1299,7 @@ int main(int argc, char **argv)
     }
 
     /* Single poll() event loop. */
+    uint64_t next_ulation_us = now + 5000ULL;     /* 5 ms evt_ring / YIN drain */
     uint64_t next_router_us  = now + 10000ULL;    /* 10 ms router tick */
     uint64_t next_monitor_us = now + 50000ULL;    /* 50 ms monitor tick */
     uint64_t next_status_us  = now + 5000000ULL;  /* 5 s status reporter */
@@ -1236,6 +1317,7 @@ int main(int argc, char **argv)
 
         /* Compute earliest timer deadline. */
         uint64_t deadline = next_monitor_us;
+        if (!g_shutting_down && next_ulation_us < deadline) deadline = next_ulation_us;
         if (!g_shutting_down && next_router_us < deadline) deadline = next_router_us;
         if (!g_shutting_down && next_status_us < deadline) deadline = next_status_us;
         uint64_t sup_wake = exs_orch_sup_next_wakeup_us(g_sup);
@@ -1320,8 +1402,15 @@ int main(int argc, char **argv)
 
         now = clock_now_us();
 
+        /* 5 ms Ulation evt_ring drain & YIN pitch detection */
+        if (!g_shutting_down && now >= next_ulation_us) {
+            drain_evt_ring(now);
+            next_ulation_us = now + 5000ULL;
+        }
+
         /* 10 ms router publish tick */
         if (!g_shutting_down && now >= next_router_us) {
+            drain_evt_ring(now);
             publish_snapshot_if_dirty(now);
             next_router_us = now + 10000ULL;
         }
@@ -1337,15 +1426,54 @@ int main(int argc, char **argv)
             }
         }
 
-        /* 5 s status reporter */
+        /* 5 s status reporter (matches DeMoD.Orchestrator statusReporter) */
         if (!g_shutting_down && now >= next_status_us) {
             read_heartbeat_into_host(false);
             DemodHeartbeat *hb = g_ipc.heartbeat;
-            uint64_t cb = atomic_load_explicit(&hb->rt_callback_count, memory_order_relaxed);
-            uint64_t xr = atomic_load_explicit(&hb->rt_xrun_count, memory_order_relaxed);
-            printf("[orchestrator] RT status: alive=%u callbacks=%llu xruns=%llu\n",
-                   (unsigned)atomic_load_explicit(&hb->rt_alive, memory_order_relaxed),
-                   (unsigned long long)cb, (unsigned long long)xr);
+            uint32_t rt_alive = atomic_load_explicit(&hb->rt_alive, memory_order_acquire);
+            if (rt_alive == 1u) {
+                uint64_t cb = atomic_load_explicit(&hb->rt_callback_count, memory_order_relaxed);
+                uint64_t xr = atomic_load_explicit(&hb->rt_xrun_count, memory_order_relaxed);
+                double load_pct = (double)hb->rt_cpu_load * 100.0;
+                long long load_r = (long long)(load_pct + 0.5);
+                printf("[orchestrator] RT status: callbacks=%llu xruns=%llu cpu=%lld%%\n",
+                       (unsigned long long)cb, (unsigned long long)xr, load_r);
+            }
+
+            uint64_t dets = exs_orch_ul_detections(g_ul);
+            if (dets > 0) {
+                double freq = exs_orch_ul_last_freq(g_ul);
+                if (freq > 0.0) {
+                    int64_t freq_r = (int64_t)exs_orch_ul_last_freq_round(g_ul);
+                    int64_t conf_r = (int64_t)exs_orch_ul_last_conf_pct_round(g_ul);
+                    uint64_t midi_u = exs_orch_ul_last_midi(g_ul);
+                    uint64_t nlen = exs_orch_ul_note_name_len(midi_u);
+                    char nbuf[9];
+                    if (nlen > 8) nlen = 8;
+                    for (uint64_t i = 0; i < nlen; i++) {
+                        nbuf[i] = (char)exs_orch_ul_note_name_byte(midi_u, i);
+                    }
+                    nbuf[nlen] = '\0';
+                    printf("[orchestrator] pitch: %lldHz %s (conf=%lld%%) detections=%llu\n",
+                           (long long)freq_r, nbuf, (long long)conf_r,
+                           (unsigned long long)dets);
+                } else {
+                    printf("[orchestrator] pitch: none (detections=%llu)\n",
+                           (unsigned long long)dets);
+                }
+            }
+
+            uint64_t pongs   = exs_orch_ul_evt_pongs(g_ul);
+            uint64_t exruns  = exs_orch_ul_evt_xruns(g_ul);
+            uint64_t loaded  = exs_orch_ul_evt_fx_loaded(g_ul);
+            uint64_t errors  = exs_orch_ul_evt_fx_errors(g_ul);
+            uint64_t unknown = exs_orch_ul_evt_unknown(g_ul);
+            if (pongs + exruns + loaded + errors + unknown > 0) {
+                printf("[orchestrator] evt ring: pong=%llu xrun=%llu fx_loaded=%llu fx_error=%llu unknown=%llu\n",
+                       (unsigned long long)pongs, (unsigned long long)exruns,
+                       (unsigned long long)loaded, (unsigned long long)errors,
+                       (unsigned long long)unknown);
+            }
             next_status_us = now + 5000000ULL;
         }
     }

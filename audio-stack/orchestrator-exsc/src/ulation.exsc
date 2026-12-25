@@ -1,0 +1,724 @@
+// audio-stack/orchestrator-exsc/src/ulation.exsc
+// Pure Exsecutor Ulation pitch detection (YIN), event-ring frame decoder,
+// and --synth hysteretic note tracker.
+//
+// Copyright (C) 2025-2026 DeMoD LLC
+// SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+//
+// Mirrors:
+//   - DeMoD.Ulation.YIN    (audio-stack/orchestrator/src/DeMoD/Ulation/YIN.hs)
+//   - DeMoD.Ulation.Engine (audio-stack/orchestrator/src/DeMoD/Ulation/Engine.hs)
+//   - DeMoD.Note.Pitch     (audio-stack/orchestrator/src/DeMoD/Note/Pitch.hs)
+//   - DeMoD.Note.Tracker   (audio-stack/orchestrator/src/DeMoD/Note/Tracker.hs)
+//
+// Design:
+//   - Zero syscalls, zero heap allocation; caller owns UlationState,
+//     NoteTrackerState, and NoteTrackerOut.
+//   - Every function takes at most 6 parameters (fasmg ABI limit).
+
+// ============================================================================
+// Constants (matching defaultConfig, defaultUlationConfig, defaultNoteTrackerConfig)
+// ============================================================================
+
+firma UL_WIN_SIZE: mensura = 2048;
+firma UL_HALF_W: mensura = 1024;
+firma UL_HOP_SIZE: mensura = 64;
+
+firma UL_FS_AUDIO: u8 = 0;
+firma UL_FS_EVT_CODE: u8 = 1;
+firma UL_FS_EVT_SKIP1: u8 = 2;
+
+firma NT_EVT_NONE: u8 = 0;
+firma NT_EVT_NOTE_ON: u8 = 1;
+firma NT_EVT_NOTE_OFF: u8 = 2;
+
+firma NT_CMD_NOTE_ON: f32 = 20.0;
+firma NT_CMD_NOTE_OFF: f32 = 21.0;
+
+// ============================================================================
+// Pure f64 math helpers (no libm, exact IEEE-754 f64)
+// ============================================================================
+
+functio ul_is_nan_f32(x: f32) -> u8 {
+    si x eq x {
+        redde 0;
+    }
+    redde 1;
+}
+
+functio ul_abs_f64(x: f64) -> f64 {
+    si x lt 0.0 {
+        redde 0.0 - x;
+    }
+    redde x;
+}
+
+functio ul_floor_i64(x: f64) -> i64 {
+    firma t: i64 = x sicut i64;
+    si (t sicut f64) gt x {
+        redde t - 1;
+    }
+    redde t;
+}
+
+functio ul_ceil_i64(x: f64) -> i64 {
+    firma t: i64 = x sicut i64;
+    si (t sicut f64) lt x {
+        redde t + 1;
+    }
+    redde t;
+}
+
+// Haskell round :: Double -> Int (round-half-to-even).
+functio ul_round_i64(x: f64) -> i64 {
+    firma fl: i64 = ul_floor_i64(x);
+    firma frac: f64 = x - (fl sicut f64);
+    si frac lt 0.5 {
+        redde fl;
+    }
+    si frac gt 0.5 {
+        redde fl + 1;
+    }
+    firma rem: i64 = fl - (fl / 2) * 2;
+    si rem eq 0 {
+        redde fl;
+    }
+    redde fl + 1;
+}
+
+// Exact IEEE-754 f64 log2(x) for finite x > 0.0.
+// Range-reduces x into [sqrt(0.5), sqrt(2)] using exact powers of 2, then
+// evaluates ln(v) = 2*u*(1 + u^2/3 + u^4/5 + ... + u^18/19), u = (v-1)/(v+1).
+
+// Construct a 17-digit f64 constant from (hi * 10^8 + lo) * 10^-16
+// (avoids Exsecutor's EXS-E0308 float/int literal digit limit).
+functio ul_f64_16(hi: i64, lo: i64) -> f64 {
+    redde ((hi sicut f64) * 100000000.0 + (lo sicut f64)) * 1.0e-16;
+}
+
+functio ul_log2_f64(x: f64) -> f64 {
+    si x le 0.0 {
+        redde 0.0;
+    }
+    mutabilis v: f64 = x;
+    mutabilis exp2: i64 = 0;
+
+    firma p1: f64 = 2.0;
+    firma p2: f64 = p1 * p1;
+    firma p4: f64 = p2 * p2;
+    firma p8: f64 = p4 * p4;
+    firma p16: f64 = p8 * p8;
+    firma p32: f64 = p16 * p16;
+    firma p64: f64 = p32 * p32;
+    firma p128: f64 = p64 * p64;
+    firma p256: f64 = p128 * p128;
+    firma p512: f64 = p256 * p256;
+
+    firma n1: f64 = 0.5;
+    firma n2: f64 = n1 * n1;
+    firma n4: f64 = n2 * n2;
+    firma n8: f64 = n4 * n4;
+    firma n16: f64 = n8 * n8;
+    firma n32: f64 = n16 * n16;
+    firma n64: f64 = n32 * n32;
+    firma n128: f64 = n64 * n64;
+    firma n256: f64 = n128 * n128;
+    firma n512: f64 = n256 * n256;
+
+    si v ge p512 { v = v * n512; exp2 = exp2 + 512; }
+    si v ge p256 { v = v * n256; exp2 = exp2 + 256; }
+    si v ge p128 { v = v * n128; exp2 = exp2 + 128; }
+    si v ge p64  { v = v * n64;  exp2 = exp2 + 64;  }
+    si v ge p32  { v = v * n32;  exp2 = exp2 + 32;  }
+    si v ge p16  { v = v * n16;  exp2 = exp2 + 16;  }
+    si v ge p8   { v = v * n8;   exp2 = exp2 + 8;   }
+    si v ge p4   { v = v * n4;   exp2 = exp2 + 4;   }
+    si v ge p2   { v = v * n2;   exp2 = exp2 + 2;   }
+    si v ge 2.0  { v = v * n1;   exp2 = exp2 + 1;   }
+
+    si v lt n512 { v = v * p512; exp2 = exp2 - 512; }
+    si v lt n256 { v = v * p256; exp2 = exp2 - 256; }
+    si v lt n128 { v = v * p128; exp2 = exp2 - 128; }
+    si v lt n64  { v = v * p64;  exp2 = exp2 - 64;  }
+    si v lt n32  { v = v * p32;  exp2 = exp2 - 32;  }
+    si v lt n16  { v = v * p16;  exp2 = exp2 - 16;  }
+    si v lt n8   { v = v * p8;   exp2 = exp2 - 8;   }
+    si v lt n4   { v = v * p4;   exp2 = exp2 - 4;   }
+    si v lt n2   { v = v * p2;   exp2 = exp2 - 2;   }
+    si v lt n1   { v = v * 2.0;  exp2 = exp2 - 1;   }
+    si v lt 1.0  { v = v * 2.0;  exp2 = exp2 - 1;   }
+
+    // Center v in [sqrt(0.5), sqrt(2)] so |u| <= 0.171573.
+    firma sqrt2: f64 = ul_f64_16(141421356, 23730951);
+    si v gt sqrt2 {
+        v = v * 0.5;
+        exp2 = exp2 + 1;
+    }
+
+    firma u: f64 = (v - 1.0) / (v + 1.0);
+    firma u2: f64 = u * u;
+
+    // Horner evaluation of 1 + u2/3 + u2^2/5 + ... + u2^9/19
+    mutabilis poly: f64 = 1.0 / 19.0;
+    poly = poly * u2 + 1.0 / 17.0;
+    poly = poly * u2 + 1.0 / 15.0;
+    poly = poly * u2 + 1.0 / 13.0;
+    poly = poly * u2 + 1.0 / 11.0;
+    poly = poly * u2 + 1.0 / 9.0;
+    poly = poly * u2 + 1.0 / 7.0;
+    poly = poly * u2 + 1.0 / 5.0;
+    poly = poly * u2 + 1.0 / 3.0;
+    poly = poly * u2 + 1.0;
+
+    firma ln_v: f64 = 2.0 * u * poly;
+    firma inv_ln2: f64 = ul_f64_16(144269504, 8889634);
+    redde (exp2 sicut f64) + ln_v * inv_ln2;
+}
+
+// ============================================================================
+// Pitch / MIDI helpers (DeMoD.Ulation.YIN & DeMoD.Note.Pitch)
+// ============================================================================
+
+functio ul_freq_to_midi(freq: f64) -> i64 {
+    si freq le 0.0 {
+        redde -1;
+    }
+    redde ul_round_i64(69.0 + 12.0 * ul_log2_f64(freq / 440.0));
+}
+
+// Exact 440.0 * 2^((note - 69) / 12) via 12-entry semitone table + exact 2^oct.
+functio ul_midi_to_freq(note: i64) -> f64 {
+    firma diff: i64 = note - 69;
+    mutabilis oct: i64 = diff / 12;
+    mutabilis semi: i64 = diff - oct * 12;
+    si semi lt 0 {
+        semi = semi + 12;
+        oct = oct - 1;
+    }
+
+    mutabilis ratio: f64 = 1.0;
+    si semi eq 1  { ratio = ul_f64_16(105946309, 43592953); }
+    si semi eq 2  { ratio = ul_f64_16(112246204, 83093730); }
+    si semi eq 3  { ratio = ul_f64_16(118920711, 50027210); }
+    si semi eq 4  { ratio = ul_f64_16(125992104, 98948732); }
+    si semi eq 5  { ratio = ul_f64_16(133483985, 41700344); }
+    si semi eq 6  { ratio = ul_f64_16(141421356, 23730951); }
+    si semi eq 7  { ratio = ul_f64_16(149830707, 68766815); }
+    si semi eq 8  { ratio = ul_f64_16(158740105, 19681994); }
+    si semi eq 9  { ratio = ul_f64_16(168179283, 5074290); }
+    si semi eq 10 { ratio = ul_f64_16(178179743, 62806785); }
+    si semi eq 11 { ratio = ul_f64_16(188774862, 53633868); }
+
+    mutabilis f: f64 = 440.0 * ratio;
+    dum oct gt 0 terminus 64 {
+        f = f * 2.0;
+        oct = oct - 1;
+    }
+    dum oct lt 0 terminus 64 {
+        f = f * 0.5;
+        oct = oct + 1;
+    }
+    redde f;
+}
+
+functio ul_freq_to_cents(freq: f64, midi_note: i64) -> f64 {
+    si freq le 0.0 {
+        redde 0.0;
+    }
+    redde 1200.0 * ul_log2_f64(freq / ul_midi_to_freq(midi_note));
+}
+
+functio ul_is_in_tune(cents: f64) -> u8 {
+    si ul_abs_f64(cents) le 5.0 {
+        redde 1;
+    }
+    redde 0;
+}
+
+// ============================================================================
+// UlationState (circular buffer + YIN scratch + evt-ring frame counters)
+// ============================================================================
+
+structura UlationState {
+    // Config (matches YinConfig + UlationConfig)
+    sample_rate: f64
+    threshold: f64
+    min_freq: f64
+    max_freq: f64
+    hop_size: mensura
+
+    // Circular analysis window (2048 f64 samples)
+    ring_buf: acies<f64, 2048>
+    write_pos: mensura
+    since_hop: mensura
+
+    // Event-ring framing state machine
+    frame_state: u8
+
+    // Scratch buffers for YIN (avoiding stack pressure)
+    win_buf: acies<f64, 2048>
+    df_buf: acies<f64, 1024>
+    cmndf_buf: acies<f64, 1024>
+
+    // Latest YinResult
+    last_freq: f64
+    last_conf: f64
+    last_midi: i64
+    last_period: f64
+
+    // Stats & event-ring counters
+    detections: u64
+    evt_pongs: u64
+    evt_xruns: u64
+    evt_fx_loaded: u64
+    evt_fx_errors: u64
+    evt_unknown: u64
+}
+
+functio ul_init(st: &mutabilis UlationState) -> u8 {
+    (*st).sample_rate = 48000.0;
+    (*st).threshold = 0.15;
+    (*st).min_freq = 75.0;
+    (*st).max_freq = 1400.0;
+    (*st).hop_size = UL_HOP_SIZE;
+
+    per i in 0..2048 {
+        (*st).ring_buf[i] = 0.0;
+        (*st).win_buf[i] = 0.0;
+    }
+    per i in 0..1024 {
+        (*st).df_buf[i] = 0.0;
+        (*st).cmndf_buf[i] = 0.0;
+    }
+
+    (*st).write_pos = 0;
+    (*st).since_hop = 0;
+    (*st).frame_state = UL_FS_AUDIO;
+
+    (*st).last_freq = 0.0;
+    (*st).last_conf = 0.0;
+    (*st).last_midi = -1;
+    (*st).last_period = 0.0;
+
+    (*st).detections = 0;
+    (*st).evt_pongs = 0;
+    (*st).evt_xruns = 0;
+    (*st).evt_fx_loaded = 0;
+    (*st).evt_fx_errors = 0;
+    (*st).evt_unknown = 0;
+    redde 1;
+}
+
+// Run YIN pitch detection on (*st).win_buf[0..2048].
+// Writes result into (*st).last_freq / last_conf / last_midi / last_period.
+functio ul_detect_window(st: &mutabilis UlationState) -> u8 {
+    firma sr: f64 = (*st).sample_rate;
+    firma thresh: f64 = (*st).threshold;
+    firma min_f: f64 = (*st).min_freq;
+    firma max_f: f64 = (*st).max_freq;
+
+    mutabilis tau_min_i: i64 = ul_floor_i64(sr / max_f);
+    si tau_min_i lt 2 {
+        tau_min_i = 2;
+    }
+    mutabilis tau_max_i: i64 = ul_ceil_i64(sr / min_f);
+    si tau_max_i gt ((UL_HALF_W - 1) sicut i64) {
+        tau_max_i = (UL_HALF_W - 1) sicut i64;
+    }
+
+    si tau_min_i ge (UL_HALF_W sicut i64) vel tau_max_i ge (UL_HALF_W sicut i64) vel tau_min_i gt tau_max_i {
+        (*st).last_freq = 0.0;
+        (*st).last_conf = 0.0;
+        (*st).last_midi = -1;
+        (*st).last_period = 0.0;
+        redde 0;
+    }
+
+    firma tau_min: mensura = tau_min_i sicut mensura;
+    firma tau_max: mensura = tau_max_i sicut mensura;
+
+    // Parabolic interpolation may read cmndf[tau_max + 1], so compute up to
+    // min(UL_HALF_W - 1, tau_max + 1).
+    mutabilis compute_max: mensura = tau_max + 1;
+    si compute_max ge UL_HALF_W {
+        compute_max = UL_HALF_W - 1;
+    }
+
+    // Step 1 & 2: Difference function + cumulative mean normalized difference.
+    (*st).df_buf[0] = 0.0;
+    (*st).cmndf_buf[0] = 1.0;
+
+    mutabilis cum_sum: f64 = 0.0;
+    mutabilis tau: mensura = 1;
+    dum tau le compute_max terminus 1024 {
+        mutabilis s: f64 = 0.0;
+        per j in 0..1024 {
+            firma d: f64 = (*st).win_buf[j] - (*st).win_buf[j + tau];
+            s = s + d * d;
+        }
+        (*st).df_buf[tau] = s;
+        cum_sum = cum_sum + s;
+        si cum_sum lt 1.0e-10 {
+            (*st).cmndf_buf[tau] = 1.0;
+        } aliter {
+            (*st).cmndf_buf[tau] = s * (tau sicut f64) / cum_sum;
+        }
+        tau = tau + 1;
+    }
+
+    // Step 3: Absolute threshold (first dip below thresh, then walk to local min).
+    mutabilis found: u8 = 0;
+    mutabilis best_tau: mensura = tau_min;
+    mutabilis scan: mensura = tau_min;
+    dum scan le tau_max terminus 1024 {
+        si (*st).cmndf_buf[scan] lt thresh {
+            found = 1;
+            best_tau = scan;
+            dum best_tau + 1 le tau_max terminus 1024 {
+                si (*st).cmndf_buf[best_tau + 1] lt (*st).cmndf_buf[best_tau] {
+                    best_tau = best_tau + 1;
+                } aliter {
+                    rumpe;
+                }
+            }
+            rumpe;
+        }
+        scan = scan + 1;
+    }
+
+    si found eq 0 {
+        (*st).last_freq = 0.0;
+        (*st).last_conf = 0.0;
+        (*st).last_midi = -1;
+        (*st).last_period = 0.0;
+        redde 0;
+    }
+
+    // Step 4: Parabolic interpolation.
+    mutabilis refined_tau: f64 = best_tau sicut f64;
+    si best_tau ge 1 et best_tau lt UL_HALF_W - 1 {
+        firma a: f64 = (*st).cmndf_buf[best_tau - 1];
+        firma b: f64 = (*st).cmndf_buf[best_tau];
+        firma c: f64 = (*st).cmndf_buf[best_tau + 1];
+        firma denom: f64 = 2.0 * (a - 2.0 * b + c);
+        si ul_abs_f64(denom) ge 1.0e-10 {
+            refined_tau = (best_tau sicut f64) + (a - c) / denom;
+        }
+    }
+
+    // Step 5: Frequency, confidence, MIDI note, and range check.
+    firma freq: f64 = sr / refined_tau;
+    mutabilis conf: f64 = 1.0 - (*st).cmndf_buf[best_tau];
+    si conf lt 0.0 { conf = 0.0; }
+    si conf gt 1.0 { conf = 1.0; }
+    firma midi: i64 = ul_freq_to_midi(freq);
+
+    si freq ge min_f et freq le max_f {
+        (*st).last_freq = freq;
+        (*st).last_conf = conf;
+        (*st).last_midi = midi;
+        (*st).last_period = refined_tau;
+        redde 1;
+    }
+
+    (*st).last_freq = 0.0;
+    (*st).last_conf = 0.0;
+    (*st).last_midi = -1;
+    (*st).last_period = 0.0;
+    redde 0;
+}
+
+// Extract the 2048-sample sliding window from ring_buf and run YIN.
+functio ul_run_detection(st: &mutabilis UlationState) -> u8 {
+    firma wp: mensura = (*st).write_pos;
+    per i in 0..2048 {
+        mutabilis idx: mensura = wp + i;
+        si idx ge UL_WIN_SIZE {
+            idx = idx - UL_WIN_SIZE;
+        }
+        (*st).win_buf[i] = (*st).ring_buf[idx];
+    }
+    firma detected: u8 = ul_detect_window(st);
+    (*st).detections = (*st).detections + 1;
+    redde detected;
+}
+
+// Feed one f32 popped from the SPSC evt_ring.
+// Handles NaN-framed event packets (PONG=90, XRUN=1, FX_LOADED=101,
+// FX_ERROR=102, unknown) and audio samples.
+// Returns 1 if a hop boundary was reached (caller should run detection), else 0.
+functio ul_feed_float(st: &mutabilis UlationState, sample: f32) -> u8 {
+    firma fs: u8 = (*st).frame_state;
+    si fs eq UL_FS_EVT_CODE {
+        si sample eq 90.0 {
+            (*st).evt_pongs = (*st).evt_pongs + 1;
+            (*st).frame_state = UL_FS_AUDIO;
+        } aliter {
+            si sample eq 1.0 {
+                (*st).evt_xruns = (*st).evt_xruns + 1;
+                (*st).frame_state = UL_FS_EVT_SKIP1;
+            } aliter {
+                si sample eq 101.0 {
+                    (*st).evt_fx_loaded = (*st).evt_fx_loaded + 1;
+                    (*st).frame_state = UL_FS_EVT_SKIP1;
+                } aliter {
+                    si sample eq 102.0 {
+                        (*st).evt_fx_errors = (*st).evt_fx_errors + 1;
+                        (*st).frame_state = UL_FS_EVT_SKIP1;
+                    } aliter {
+                        (*st).evt_unknown = (*st).evt_unknown + 1;
+                        (*st).frame_state = UL_FS_AUDIO;
+                    }
+                }
+            }
+        }
+        redde 0;
+    }
+
+    si fs eq UL_FS_EVT_SKIP1 {
+        (*st).frame_state = UL_FS_AUDIO;
+        redde 0;
+    }
+
+    // UL_FS_AUDIO
+    si ul_is_nan_f32(sample) ne 0 {
+        (*st).frame_state = UL_FS_EVT_CODE;
+        redde 0;
+    }
+
+    firma wp: mensura = (*st).write_pos;
+    (*st).ring_buf[wp] = sample sicut f64;
+    mutabilis next_wp: mensura = wp + 1;
+    si next_wp ge UL_WIN_SIZE {
+        next_wp = 0;
+    }
+    (*st).write_pos = next_wp;
+
+    firma sh: mensura = (*st).since_hop + 1;
+    (*st).since_hop = sh;
+    si sh ge (*st).hop_size {
+        redde 1;
+    }
+    redde 0;
+}
+
+// Consume one hop (since_hop -= hop_size) and run YIN detection.
+functio ul_step_hop(st: &mutabilis UlationState) -> u8 {
+    si (*st).since_hop lt (*st).hop_size {
+        redde 0;
+    }
+    (*st).since_hop = (*st).since_hop - (*st).hop_size;
+    firma _d = ul_run_detection(st);
+    redde 1;
+}
+
+// Format MIDI note name (e.g. "A4", "C#3", "---") into out_buf (up to 4 bytes).
+// Returns byte length (2 or 3, or 4 for octave -1 like "C#-1").
+functio ul_midi_note_name(midi: i64, out_buf: &mutabilis acies<u8, 8>) -> mensura {
+    si midi lt 0 vel midi gt 127 {
+        (*out_buf)[0] = 45; // '-'
+        (*out_buf)[1] = 45;
+        (*out_buf)[2] = 45;
+        redde 3;
+    }
+    firma pc: i64 = midi - (midi / 12) * 12;
+    firma oct: i64 = (midi / 12) - 1;
+
+    mutabilis len: mensura = 0;
+    // Note letter + optional '#'
+    si pc eq 0  { (*out_buf)[0] = 67; len = 1; }                          // C
+    si pc eq 1  { (*out_buf)[0] = 67; (*out_buf)[1] = 35; len = 2; }      // C#
+    si pc eq 2  { (*out_buf)[0] = 68; len = 1; }                          // D
+    si pc eq 3  { (*out_buf)[0] = 68; (*out_buf)[1] = 35; len = 2; }      // D#
+    si pc eq 4  { (*out_buf)[0] = 69; len = 1; }                          // E
+    si pc eq 5  { (*out_buf)[0] = 70; len = 1; }                          // F
+    si pc eq 6  { (*out_buf)[0] = 70; (*out_buf)[1] = 35; len = 2; }      // F#
+    si pc eq 7  { (*out_buf)[0] = 71; len = 1; }                          // G
+    si pc eq 8  { (*out_buf)[0] = 71; (*out_buf)[1] = 35; len = 2; }      // G#
+    si pc eq 9  { (*out_buf)[0] = 65; len = 1; }                          // A
+    si pc eq 10 { (*out_buf)[0] = 65; (*out_buf)[1] = 35; len = 2; }      // A#
+    si pc eq 11 { (*out_buf)[0] = 66; len = 1; }                          // B
+
+    si oct lt 0 {
+        (*out_buf)[len] = 45; // '-'
+        len = len + 1;
+        (*out_buf)[len] = (48 + (0 - oct)) sicut u8;
+        len = len + 1;
+    } aliter {
+        (*out_buf)[len] = (48 + oct) sicut u8;
+        len = len + 1;
+    }
+    redde len;
+}
+
+// ============================================================================
+// Hysteretic NoteTracker (DeMoD.Note.Tracker)
+// ============================================================================
+
+structura NoteTrackerState {
+    enabled: u8
+    slot: i64
+    on_threshold: f64
+    off_threshold: f64
+    stable_windows: i64
+    velocity: i64
+
+    has_current: u8
+    current_note: i64
+    has_pending: u8
+    pending_note: i64
+    stable_count: i64
+    last_emit_time: u64
+}
+
+structura NoteTrackerOut {
+    count: mensura
+    dropped: u8
+    ev_type: acies<u8, 2>
+    ev_slot: acies<i64, 2>
+    ev_note: acies<i64, 2>
+    ev_vel: acies<i64, 2>
+}
+
+functio nt_init(st: &mutabilis NoteTrackerState, enabled: u8) -> u8 {
+    (*st).enabled = enabled;
+    (*st).slot = 0;
+    (*st).on_threshold = 0.70;
+    (*st).off_threshold = 0.30;
+    (*st).stable_windows = 2;
+    (*st).velocity = 100;
+
+    (*st).has_current = 0;
+    (*st).current_note = -1;
+    (*st).has_pending = 0;
+    (*st).pending_note = -1;
+    (*st).stable_count = 0;
+    (*st).last_emit_time = 0;
+    redde 1;
+}
+
+functio nt_reset_out(out: &mutabilis NoteTrackerOut) -> u8 {
+    (*out).count = 0;
+    (*out).dropped = 0;
+    (*out).ev_type[0] = NT_EVT_NONE;
+    (*out).ev_type[1] = NT_EVT_NONE;
+    (*out).ev_slot[0] = 0;
+    (*out).ev_slot[1] = 0;
+    (*out).ev_note[0] = 0;
+    (*out).ev_note[1] = 0;
+    (*out).ev_vel[0] = 0;
+    (*out).ev_vel[1] = 0;
+    redde 1;
+}
+
+// Step the note tracker with the latest UlationState detection result.
+// cmd_avail is the number of free float slots in the SPSC command ring.
+// If emitted events exceed cmd_avail, sets (*out).dropped = 1 and leaves
+// tracker state unchanged (matching Note/Tracker.hs handleYinResult).
+functio nt_step_from_ulation(
+    nt: &mutabilis NoteTrackerState,
+    ul: &mutabilis UlationState,
+    now_us: u64,
+    cmd_avail: mensura,
+    out: &mutabilis NoteTrackerOut
+) -> u8 {
+    firma _r = nt_reset_out(out);
+    si (*nt).enabled eq 0 {
+        redde 0;
+    }
+
+    firma freq: f64 = (*ul).last_freq;
+    firma conf: f64 = (*ul).last_conf;
+    firma midi: i64 = (*ul).last_midi;
+
+    // Branch 1: confidence below off_threshold -> release current note
+    si conf lt (*nt).off_threshold {
+        si (*nt).has_current eq 0 {
+            (*nt).has_pending = 0;
+            (*nt).pending_note = -1;
+            (*nt).stable_count = 0;
+            redde 0;
+        }
+        // Needs 3 floats for NoteOff
+        si cmd_avail lt 3 {
+            (*out).dropped = 1;
+            redde 0;
+        }
+        (*out).count = 1;
+        (*out).ev_type[0] = NT_EVT_NOTE_OFF;
+        (*out).ev_slot[0] = (*nt).slot;
+        (*out).ev_note[0] = (*nt).current_note;
+        (*out).ev_vel[0] = 0;
+
+        (*nt).has_current = 0;
+        (*nt).current_note = -1;
+        (*nt).has_pending = 0;
+        (*nt).pending_note = -1;
+        (*nt).stable_count = 0;
+        (*nt).last_emit_time = now_us;
+        redde 1;
+    }
+
+    // Branch 2: confidence above on_threshold, valid MIDI note, in-tune (<= 5 cents)
+    mutabilis trusted: u8 = 0;
+    si freq gt 0.0 {
+        firma nearest: i64 = ul_freq_to_midi(freq);
+        firma cents: f64 = ul_freq_to_cents(freq, nearest);
+        trusted = ul_is_in_tune(cents);
+    }
+
+    si conf gt (*nt).on_threshold et midi ge 0 et trusted ne 0 {
+        si (*nt).has_current ne 0 et (*nt).current_note eq midi {
+            (*nt).has_pending = 0;
+            (*nt).pending_note = -1;
+            (*nt).stable_count = (*nt).stable_windows;
+            redde 0;
+        }
+
+        mutabilis next_stable: i64 = 1;
+        si (*nt).has_pending ne 0 et (*nt).pending_note eq midi {
+            next_stable = (*nt).stable_count + 1;
+        }
+
+        si next_stable ge (*nt).stable_windows {
+            mutabilis needed: mensura = 4; // NoteOn
+            si (*nt).has_current ne 0 {
+                needed = 7; // NoteOff (3) + NoteOn (4)
+            }
+            si cmd_avail lt needed {
+                (*out).dropped = 1;
+                redde 0;
+            }
+
+            mutabilis idx: mensura = 0;
+            si (*nt).has_current ne 0 {
+                (*out).ev_type[idx] = NT_EVT_NOTE_OFF;
+                (*out).ev_slot[idx] = (*nt).slot;
+                (*out).ev_note[idx] = (*nt).current_note;
+                (*out).ev_vel[idx] = 0;
+                idx = idx + 1;
+            }
+            (*out).ev_type[idx] = NT_EVT_NOTE_ON;
+            (*out).ev_slot[idx] = (*nt).slot;
+            (*out).ev_note[idx] = midi;
+            (*out).ev_vel[idx] = (*nt).velocity;
+            (*out).count = idx + 1;
+
+            (*nt).has_current = 1;
+            (*nt).current_note = midi;
+            (*nt).has_pending = 0;
+            (*nt).pending_note = -1;
+            (*nt).stable_count = (*nt).stable_windows;
+            (*nt).last_emit_time = now_us;
+            redde 1;
+        }
+
+        (*nt).has_pending = 1;
+        (*nt).pending_note = midi;
+        (*nt).stable_count = next_stable;
+        redde 0;
+    }
+
+    // Branch 3: hysteresis dead-zone / out-of-tune -> unchanged
+    redde 0;
+}
