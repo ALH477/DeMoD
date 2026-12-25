@@ -29,6 +29,13 @@ path = ["audio-stack/**", "quanta/**", "nixos/modules/snake-*.nix"]
 SPDX-FileCopyrightText = "2025-2026 DeMoD LLC"
 SPDX-License-Identifier = "GPL-3.0-only OR LicenseRef-DeMoD-Commercial"
 
+# RISC-V + FPGA feasibility spike (hw/fpga-spike/) uses the same dual licence
+# as audio-stack/, covering generated WAVs, logs, and flake.lock as well.
+[[annotations]]
+path = "hw/fpga-spike/**"
+SPDX-FileCopyrightText = "2025-2026 DeMoD LLC"
+SPDX-License-Identifier = "GPL-3.0-only OR LicenseRef-DeMoD-Commercial"
+
 # The quanta browser panel is the framework-facing exception (MPL-2.0).
 [[annotations]]
 path = "quanta/ui/quanta_panel.lua"

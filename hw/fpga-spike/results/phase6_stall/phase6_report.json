@@ -1,0 +1,222 @@
+{
+  "mode": "phase6",
+  "label": "measured in sim",
+  "events": [
+    {
+      "step": "ping_init",
+      "rc": 0,
+      "reply": "{\"v\":1,\"id\":\"p0\",\"ok\":true,\"data\":{\"pong\":true,\"queued\":true}}"
+    },
+    {
+      "step": "health_init",
+      "rc": 0,
+      "reply": {
+        "v": 1,
+        "id": "h",
+        "ok": true,
+        "data": {
+          "alive": true,
+          "callbacks": 240,
+          "xruns": 0,
+          "cpu_load": 0.0,
+          "hb_us": 0,
+          "now_us": 0,
+          "children": [
+            {
+              "name": "demod-gain-fpga",
+              "status": "running",
+              "restarts": 0,
+              "uptime_us": 0
+            }
+          ],
+          "fpga": {
+            "id": "0x444d0100",
+            "control": 1,
+            "status": 0,
+            "sample_count": 240,
+            "active_gain_q20": 1048576,
+            "target_gain_q20": 1048576,
+            "sat_count": 0
+          }
+        }
+      }
+    },
+    {
+      "step": "pre_stall_set_0.5",
+      "rc": 0,
+      "reply": "rc=0"
+    },
+    {
+      "step": "health_pre_stall",
+      "rc": 0,
+      "reply": {
+        "v": 1,
+        "id": "h",
+        "ok": true,
+        "data": {
+          "alive": true,
+          "callbacks": 3216,
+          "xruns": 0,
+          "cpu_load": 0.0,
+          "hb_us": 0,
+          "now_us": 0,
+          "children": [
+            {
+              "name": "demod-gain-fpga",
+              "status": "running",
+              "restarts": 0,
+              "uptime_us": 0
+            }
+          ],
+          "fpga": {
+            "id": "0x444d0100",
+            "control": 1,
+            "status": 8,
+            "sample_count": 3216,
+            "active_gain_q20": 524288,
+            "target_gain_q20": 524288,
+            "sat_count": 0
+          }
+        }
+      }
+    },
+    {
+      "step": "cpu_halted",
+      "monitor": "e51 IsHalted\n\rTrue\r\r\n(machine-0)"
+    },
+    {
+      "step": "ping_while_stalled",
+      "rc": 1,
+      "reply": "{\"v\":1,\"id\":\"p_stall\",\"ok\":false,\"err\":\"firmware timeout (cpu stalled)\"}"
+    },
+    {
+      "step": "stall_span_reached",
+      "target": 8716,
+      "reached": 9000
+    },
+    {
+      "step": "cpu_resumed",
+      "monitor": "e51 IsHalted\n\rFalse\r\r\n(machine-0)"
+    },
+    {
+      "step": "health_post_resume",
+      "rc": 0,
+      "reply": {
+        "v": 1,
+        "id": "h",
+        "ok": true,
+        "data": {
+          "alive": true,
+          "callbacks": 9312,
+          "xruns": 0,
+          "cpu_load": 0.0,
+          "hb_us": 0,
+          "now_us": 0,
+          "children": [
+            {
+              "name": "demod-gain-fpga",
+              "status": "running",
+              "restarts": 0,
+              "uptime_us": 0
+            }
+          ],
+          "fpga": {
+            "id": "0x444d0100",
+            "control": 1,
+            "status": 8,
+            "sample_count": 9312,
+            "active_gain_q20": 524288,
+            "target_gain_q20": 524288,
+            "sat_count": 0
+          }
+        }
+      }
+    },
+    {
+      "step": "post_resume_set_1.0",
+      "rc": 0,
+      "reply": "rc=0"
+    },
+    {
+      "step": "health_end",
+      "rc": 0,
+      "reply": {
+        "v": 1,
+        "id": "h",
+        "ok": true,
+        "data": {
+          "alive": true,
+          "callbacks": 13056,
+          "xruns": 0,
+          "cpu_load": 0.0,
+          "hb_us": 0,
+          "now_us": 0,
+          "children": [
+            {
+              "name": "demod-gain-fpga",
+              "status": "running",
+              "restarts": 0,
+              "uptime_us": 0
+            }
+          ],
+          "fpga": {
+            "id": "0x444d0100",
+            "control": 1,
+            "status": 8,
+            "sample_count": 13056,
+            "active_gain_q20": 1048576,
+            "target_gain_q20": 1048576,
+            "sat_count": 0
+          }
+        }
+      }
+    }
+  ],
+  "stall_metrics": {
+    "sc_before_halt": 3216,
+    "sc_after_resume": 9312,
+    "samples_processed_during_stall": 6096,
+    "stall_duration_ms": 127.0,
+    "ping_while_stalled_rc": 1,
+    "stall_window_lsb_diff": 0,
+    "stall_window_max_step_fs": 0.032632
+  },
+  "samples": 13056,
+  "duration_s": 0.272,
+  "commits": [
+    {
+      "sample": 240,
+      "gain": 524288,
+      "ramp": 3072,
+      "time_ns": "0.005021797s"
+    },
+    {
+      "sample": 9312,
+      "gain": 1048576,
+      "ramp": 3072,
+      "time_ns": "0.194021313s"
+    }
+  ],
+  "controls": [],
+  "max_lsb_diff_vs_fx": 0,
+  "max_abs_err_vs_double": 5.960464477539063e-08,
+  "snr_db_vs_double": 136.84,
+  "ramp_checks": [
+    {
+      "commit_sample": 240,
+      "gain_q20": "0x080000",
+      "ramp_q20": "0x000c00",
+      "max_step_fs": 0.065263,
+      "click_free_pass": true
+    },
+    {
+      "commit_sample": 9312,
+      "gain_q20": "0x100000",
+      "ramp_q20": "0x000c00",
+      "max_step_fs": 0.065263,
+      "click_free_pass": true
+    }
+  ],
+  "wav_path": "results/phase6_stall/phase6.wav",
+  "pass": true
+}

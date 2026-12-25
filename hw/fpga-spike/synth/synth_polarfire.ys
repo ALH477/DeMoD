@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
+#
+# Phase 4: Yosys pre-route synthesis targeting Microchip PolarFire (MPFS025T).
+# Produces cell counts (synthesis estimate, pre-route). No timing/P&R.
+
+read_verilog rtl/demod_gain_apb.v
+synth_microchip -family polarfire -top demod_gain_apb
+stat

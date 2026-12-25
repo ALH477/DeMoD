@@ -1,0 +1,145 @@
+{
+  "mode": "phase5",
+  "label": "measured in sim",
+  "events": [
+    {
+      "step": "ping_init",
+      "rc": 0,
+      "reply": "{\"v\":1,\"id\":\"p0\",\"ok\":true,\"data\":{\"pong\":true,\"queued\":true}}"
+    },
+    {
+      "step": "health_init",
+      "rc": 0,
+      "reply": {
+        "v": 1,
+        "id": "h",
+        "ok": true,
+        "data": {
+          "alive": true,
+          "callbacks": 288,
+          "xruns": 0,
+          "cpu_load": 0.0,
+          "hb_us": 0,
+          "now_us": 0,
+          "children": [
+            {
+              "name": "demod-gain-fpga",
+              "status": "running",
+              "restarts": 0,
+              "uptime_us": 0
+            }
+          ],
+          "fpga": {
+            "id": "0x444d0100",
+            "control": 1,
+            "status": 0,
+            "sample_count": 288,
+            "active_gain_q20": 1048576,
+            "target_gain_q20": 1048576,
+            "sat_count": 0
+          }
+        }
+      }
+    },
+    {
+      "step": "set_param_0.25",
+      "rc": 0,
+      "reply": "rc=0"
+    },
+    {
+      "step": "set_param_1.0",
+      "rc": 0,
+      "reply": "rc=0"
+    },
+    {
+      "step": "set_param_0.5",
+      "rc": 0,
+      "reply": "rc=0"
+    },
+    {
+      "step": "health_end",
+      "rc": 0,
+      "reply": {
+        "v": 1,
+        "id": "h",
+        "ok": true,
+        "data": {
+          "alive": true,
+          "callbacks": 10032,
+          "xruns": 0,
+          "cpu_load": 0.0,
+          "hb_us": 0,
+          "now_us": 0,
+          "children": [
+            {
+              "name": "demod-gain-fpga",
+              "status": "running",
+              "restarts": 0,
+              "uptime_us": 0
+            }
+          ],
+          "fpga": {
+            "id": "0x444d0100",
+            "control": 1,
+            "status": 8,
+            "sample_count": 10032,
+            "active_gain_q20": 524288,
+            "target_gain_q20": 524288,
+            "sat_count": 0
+          }
+        }
+      }
+    }
+  ],
+  "samples": 10079,
+  "duration_s": 0.21,
+  "commits": [
+    {
+      "sample": 288,
+      "gain": 262144,
+      "ramp": 3072,
+      "time_ns": "0.006021794s"
+    },
+    {
+      "sample": 3216,
+      "gain": 1048576,
+      "ramp": 3072,
+      "time_ns": "0.067021638s"
+    },
+    {
+      "sample": 7056,
+      "gain": 524288,
+      "ramp": 3072,
+      "time_ns": "0.147021434s"
+    }
+  ],
+  "controls": [],
+  "max_lsb_diff_vs_fx": 0,
+  "max_abs_err_vs_double": 5.960464477539063e-08,
+  "snr_db_vs_double": 138.33,
+  "ramp_checks": [
+    {
+      "commit_sample": 288,
+      "gain_q20": "0x040000",
+      "ramp_q20": "0x000c00",
+      "max_step_fs": 0.065263,
+      "click_free_pass": true
+    },
+    {
+      "commit_sample": 3216,
+      "gain_q20": "0x100000",
+      "ramp_q20": "0x000c00",
+      "max_step_fs": 0.065263,
+      "click_free_pass": true
+    },
+    {
+      "commit_sample": 7056,
+      "gain_q20": "0x080000",
+      "ramp_q20": "0x000c00",
+      "max_step_fs": 0.065263,
+      "click_free_pass": true
+    }
+  ],
+  "wav_path": "results/phase5_cosim/phase5.wav",
+  "pass": true
+}

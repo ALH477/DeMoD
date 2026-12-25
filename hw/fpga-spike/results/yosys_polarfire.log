@@ -1,0 +1,2246 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2026  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.72+post (git sha1 v0.72, Release, GNU /nix/store/2kc8y3acq22x2s36q52haxkagvvkj8ag-gcc-wrapper-16.2.0/bin/g++ 16.2.0)
+
+-- Executing script file `synth/synth_polarfire.ys' --
+
+1. Executing Verilog-2005 frontend: rtl/demod_gain_apb.v
+Parsing Verilog input from `rtl/demod_gain_apb.v' to AST representation.
+Generating RTLIL representation for module `\demod_gain_apb'.
+Successfully finished Verilog frontend.
+
+2. Executing SYNTH_MICROCHIP pass.
+
+2.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/cells_sim.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/cells_sim.v' to AST representation.
+Generating RTLIL representation for module `\AND2'.
+Generating RTLIL representation for module `\AND3'.
+Generating RTLIL representation for module `\AND4'.
+Generating RTLIL representation for module `\CFG1'.
+Generating RTLIL representation for module `\CFG2'.
+Generating RTLIL representation for module `\CFG3'.
+Generating RTLIL representation for module `\CFG4'.
+Generating RTLIL representation for module `\BUFF'.
+Generating RTLIL representation for module `\BUFD'.
+Generating RTLIL representation for module `\CLKINT'.
+Generating RTLIL representation for module `\CLKINT_PRESERVE'.
+Generating RTLIL representation for module `\GCLKINT'.
+Generating RTLIL representation for module `\RCLKINT'.
+Generating RTLIL representation for module `\RGCLKINT'.
+Generating RTLIL representation for module `\MICROCHIP_SYNC_SET_DFF'.
+Generating RTLIL representation for module `\MICROCHIP_SYNC_RESET_DFF'.
+Generating RTLIL representation for module `\SLE'.
+Generating RTLIL representation for module `\ARI1'.
+Generating RTLIL representation for module `\GCLKBUF'.
+Generating RTLIL representation for module `\GCLKBUF_DIFF'.
+Generating RTLIL representation for module `\INV'.
+Generating RTLIL representation for module `\INVD'.
+Generating RTLIL representation for module `\MX2'.
+Generating RTLIL representation for module `\MX4'.
+Generating RTLIL representation for module `\NAND2'.
+Generating RTLIL representation for module `\NAND3'.
+Generating RTLIL representation for module `\NAND4'.
+Generating RTLIL representation for module `\NOR2'.
+Generating RTLIL representation for module `\NOR3'.
+Generating RTLIL representation for module `\NOR4'.
+Generating RTLIL representation for module `\OR2'.
+Generating RTLIL representation for module `\OR3'.
+Generating RTLIL representation for module `\OR4'.
+Generating RTLIL representation for module `\XOR2'.
+Generating RTLIL representation for module `\XOR3'.
+Generating RTLIL representation for module `\XOR4'.
+Generating RTLIL representation for module `\XOR8'.
+Generating RTLIL representation for module `\BIBUF'.
+Generating RTLIL representation for module `\BIBUF_DIFF'.
+Generating RTLIL representation for module `\CLKBIBUF'.
+Generating RTLIL representation for module `\CLKBUF'.
+Generating RTLIL representation for module `\CLKBUF_DIFF'.
+Generating RTLIL representation for module `\INBUF'.
+Generating RTLIL representation for module `\INBUF_DIFF'.
+Generating RTLIL representation for module `\OUTBUF'.
+Generating RTLIL representation for module `\OUTBUF_DIFF'.
+Generating RTLIL representation for module `\TRIBUFF'.
+Generating RTLIL representation for module `\TRIBUFF_DIFF'.
+Generating RTLIL representation for module `\MACC_PA'.
+Generating RTLIL representation for module `\RAM1K20'.
+Generating RTLIL representation for module `\RAM64x12'.
+Successfully finished Verilog frontend.
+
+2.2. Executing HIERARCHY pass (managing design hierarchy).
+
+2.2.1. Analyzing design hierarchy..
+Top module:  \demod_gain_apb
+
+2.2.2. Analyzing design hierarchy..
+Top module:  \demod_gain_apb
+Removed 0 unused modules.
+
+2.3. Executing PROC pass (convert processes to netlists).
+
+2.3.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+2.3.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Marked 4 switch rules as full_case in process $rtl/demod_gain_apb.v:139$proc$26 in module demod_gain_apb.
+Marked 1 switch rules as full_case in process $rtl/demod_gain_apb.v:122$proc$25 in module demod_gain_apb.
+Marked 2 switch rules as full_case in process $rtl/demod_gain_apb.v:106$proc$21 in module demod_gain_apb.
+Marked 5 switch rules as full_case in process $rtl/demod_gain_apb.v:75$proc$8 in module demod_gain_apb.
+Removed a total of 0 dead cases.
+
+2.3.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 1 redundant assignment.
+Promoted 4 assignments to connections.
+
+2.3.4. Executing PROC_INIT pass (extract init attributes).
+
+2.3.5. Executing PROC_ARST pass (detect async resets in processes).
+Found async reset \presetn in `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+
+2.3.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+<suppressed ~18 debug messages>
+
+2.3.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+Creating decoders for process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+     1/14: $0\out_valid[0:0]
+     2/14: $0\sat_count[31:0]
+     3/14: $0\sample_count[31:0]
+     4/14: $0\sat_seen[0:0]
+     5/14: $0\active_gain[23:0]
+     6/14: $0\active_ramp_step[23:0]
+     7/14: $0\target_gain[23:0]
+     8/14: $0\committed_once[0:0]
+     9/14: $0\commit_pending[0:0]
+    10/14: $0\ramp_step_shadow[23:0]
+    11/14: $0\gain_shadow[23:0]
+    12/14: $0\ctrl_bypass[0:0]
+    13/14: $0\ctrl_enable[0:0]
+    14/14: $0\out_sample[23:0]
+Creating decoders for process `\demod_gain_apb.$rtl/demod_gain_apb.v:122$proc$25'.
+     1/1: $1\prdata[31:0]
+Creating decoders for process `\demod_gain_apb.$rtl/demod_gain_apb.v:106$proc$21'.
+     1/4: $2\sat_hit[0:0]
+     2/4: $2\sat_sample[23:0]
+     3/4: $1\sat_hit[0:0]
+     4/4: $1\sat_sample[23:0]
+Creating decoders for process `\demod_gain_apb.$rtl/demod_gain_apb.v:75$proc$8'.
+     1/5: $5\next_active_gain[23:0]
+     2/5: $4\next_active_gain[23:0]
+     3/5: $3\next_active_gain[23:0]
+     4/5: $2\next_active_gain[23:0]
+     5/5: $1\next_active_gain[23:0]
+
+2.3.8. Executing PROC_DLATCH pass (convert process syncs to latches).
+No latch inferred for signal `\demod_gain_apb.\prdata' from process `\demod_gain_apb.$rtl/demod_gain_apb.v:122$proc$25'.
+No latch inferred for signal `\demod_gain_apb.\sat_sample' from process `\demod_gain_apb.$rtl/demod_gain_apb.v:106$proc$21'.
+No latch inferred for signal `\demod_gain_apb.\sat_hit' from process `\demod_gain_apb.$rtl/demod_gain_apb.v:106$proc$21'.
+No latch inferred for signal `\demod_gain_apb.\next_active_gain' from process `\demod_gain_apb.$rtl/demod_gain_apb.v:75$proc$8'.
+
+2.3.9. Executing PROC_DFF pass (convert process syncs to FFs).
+Creating register for signal `\demod_gain_apb.\out_valid' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$292' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\out_sample' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$297' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\ctrl_enable' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$302' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\ctrl_bypass' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$307' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\gain_shadow' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$312' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\ramp_step_shadow' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$317' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\commit_pending' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$322' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\committed_once' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$327' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\target_gain' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$332' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\active_ramp_step' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$337' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\active_gain' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$342' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\sat_seen' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$347' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\sample_count' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$352' with positive edge clock and positive level reset.
+Creating register for signal `\demod_gain_apb.\sat_count' using process `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+  created $adff cell `$procdff$357' with positive edge clock and positive level reset.
+
+2.3.10. Executing PROC_MEMWR pass (convert process memory writes to cells).
+
+2.3.11. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 10 empty switches in `\demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+Removing empty process `demod_gain_apb.$rtl/demod_gain_apb.v:139$proc$26'.
+Found and cleaned up 1 empty switch in `\demod_gain_apb.$rtl/demod_gain_apb.v:122$proc$25'.
+Removing empty process `demod_gain_apb.$rtl/demod_gain_apb.v:122$proc$25'.
+Found and cleaned up 2 empty switches in `\demod_gain_apb.$rtl/demod_gain_apb.v:106$proc$21'.
+Removing empty process `demod_gain_apb.$rtl/demod_gain_apb.v:106$proc$21'.
+Found and cleaned up 5 empty switches in `\demod_gain_apb.$rtl/demod_gain_apb.v:75$proc$8'.
+Removing empty process `demod_gain_apb.$rtl/demod_gain_apb.v:75$proc$8'.
+Cleaned up 18 empty switches.
+
+2.3.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+<suppressed ~34 debug messages>
+
+2.4. Executing CHECK pass (checking for obvious problems).
+Checking module demod_gain_apb...
+Found and reported 0 problems.
+
+2.5. Executing FLATTEN pass (flatten design).
+
+2.6. Executing TRIBUF pass.
+
+2.7. Executing DEMINOUT pass (demote inout ports to input or output).
+
+2.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.9. Executing CHECK pass (checking for obvious problems).
+Checking module demod_gain_apb...
+Found and reported 0 problems.
+
+2.10. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+Removed 16 unused cells and 133 unused wires.
+<suppressed ~17 debug messages>
+
+2.11. Executing OPT pass (performing simple optimizations).
+
+2.11.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.11.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 122 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 116 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+<suppressed ~18 debug messages>
+Removed a total of 6 cells.
+
+2.11.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \demod_gain_apb..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+    dead port 1/2 on $mux $procmux$283.
+    dead port 1/2 on $mux $procmux$277.
+    dead port 2/2 on $mux $procmux$274.
+    dead port 1/2 on $mux $procmux$268.
+    dead port 1/2 on $mux $procmux$265.
+    dead port 1/2 on $mux $procmux$259.
+    dead port 1/2 on $mux $procmux$256.
+    dead port 2/2 on $mux $procmux$253.
+    dead port 1/2 on $mux $procmux$241.
+    dead port 1/2 on $mux $procmux$235.
+Removed 10 multiplexer ports.
+<suppressed ~111 debug messages>
+
+2.11.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \demod_gain_apb.
+Performed a total of 0 changes.
+
+2.11.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 106 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 104 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+<suppressed ~6 debug messages>
+Removed a total of 2 cells.
+
+2.11.6. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.11.7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+Removed 0 unused cells and 18 unused wires.
+<suppressed ~1 debug messages>
+
+2.11.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.11.9. Rerunning OPT passes. (Maybe there is more to do..)
+
+2.11.10. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \demod_gain_apb..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~99 debug messages>
+
+2.11.11. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \demod_gain_apb.
+Performed a total of 0 changes.
+
+2.11.12. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 104 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Removed a total of 0 cells.
+
+2.11.13. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.11.14. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+
+2.11.15. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.11.16. Finished fast OPT passes. (There is nothing left to do.)
+
+2.12. Executing FSM pass (extract and optimize FSM).
+
+2.12.1. Executing FSM_DETECT pass (finding FSMs in design).
+
+2.12.2. Executing FSM_EXTRACT pass (extracting FSM from design).
+
+2.12.3. Executing FSM_OPT pass (simple optimizations of FSMs).
+
+2.12.4. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+
+2.12.5. Executing FSM_OPT pass (simple optimizations of FSMs).
+
+2.12.6. Executing FSM_RECODE pass (re-assigning FSM state encoding).
+
+2.12.7. Executing FSM_INFO pass (dumping all available information on FSM cells).
+
+2.12.8. Executing FSM_MAP pass (mapping FSMs to basic logic).
+
+2.13. Executing OPT pass (performing simple optimizations).
+
+2.13.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.13.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 104 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Removed a total of 0 cells.
+
+2.13.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \demod_gain_apb..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~99 debug messages>
+
+2.13.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \demod_gain_apb.
+Performed a total of 0 changes.
+
+2.13.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 104 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Removed a total of 0 cells.
+
+2.13.6. Executing OPT_DFF pass (perform DFF optimizations).
+Adding EN signal on $procdff$297 ($adff) from module demod_gain_apb (D = $0\out_sample[23:0], Q = \out_sample).
+Adding EN signal on $procdff$337 ($adff) from module demod_gain_apb (D = $0\active_ramp_step[23:0], Q = \active_ramp_step).
+Adding EN signal on $procdff$357 ($adff) from module demod_gain_apb (D = $0\sat_count[31:0], Q = \sat_count).
+Adding EN signal on $procdff$332 ($adff) from module demod_gain_apb (D = $0\target_gain[23:0], Q = \target_gain).
+Adding EN signal on $procdff$342 ($adff) from module demod_gain_apb (D = $0\active_gain[23:0], Q = \active_gain).
+Adding EN signal on $procdff$352 ($adff) from module demod_gain_apb (D = $0\sample_count[31:0], Q = \sample_count).
+Adding EN signal on $procdff$302 ($adff) from module demod_gain_apb (D = $0\ctrl_enable[0:0], Q = \ctrl_enable).
+Adding EN signal on $procdff$317 ($adff) from module demod_gain_apb (D = $0\ramp_step_shadow[23:0], Q = \ramp_step_shadow).
+Adding EN signal on $procdff$312 ($adff) from module demod_gain_apb (D = $0\gain_shadow[23:0], Q = \gain_shadow).
+Adding EN signal on $procdff$327 ($adff) from module demod_gain_apb (D = $0\committed_once[0:0], Q = \committed_once).
+Adding EN signal on $procdff$307 ($adff) from module demod_gain_apb (D = $0\ctrl_bypass[0:0], Q = \ctrl_bypass).
+
+2.13.7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+
+2.13.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+<suppressed ~18 debug messages>
+
+2.13.9. Rerunning OPT passes. (Maybe there is more to do..)
+
+2.13.10. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \demod_gain_apb..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~99 debug messages>
+
+2.13.11. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \demod_gain_apb.
+Performed a total of 0 changes.
+
+2.13.12. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 129 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 119 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 118 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+<suppressed ~33 debug messages>
+Removed a total of 11 cells.
+
+2.13.13. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.13.14. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+Removed 0 unused cells and 11 unused wires.
+<suppressed ~1 debug messages>
+
+2.13.15. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.13.16. Rerunning OPT passes. (Maybe there is more to do..)
+
+2.13.17. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \demod_gain_apb..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~99 debug messages>
+
+2.13.18. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \demod_gain_apb.
+Performed a total of 0 changes.
+
+2.13.19. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 118 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Removed a total of 0 cells.
+
+2.13.20. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.13.21. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+
+2.13.22. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.13.23. Finished fast OPT passes. (There is nothing left to do.)
+
+2.14. Executing WREDUCE pass (reducing word size of cells).
+Removed top 28 bits (of 49) from port B of cell demod_gain_apb.$rtl/demod_gain_apb.v:97$add$19 ($add).
+Removed top 5 bits (of 29) from port B of cell demod_gain_apb.$rtl/demod_gain_apb.v:107$gt$22 ($gt).
+Removed top 5 bits (of 29) from port B of cell demod_gain_apb.$rtl/demod_gain_apb.v:110$lt$23 ($lt).
+Removed top 31 bits (of 32) from port B of cell demod_gain_apb.$rtl/demod_gain_apb.v:209$add$28 ($add).
+Removed top 31 bits (of 32) from port B of cell demod_gain_apb.$rtl/demod_gain_apb.v:220$add$30 ($add).
+Removed top 3 bits (of 8) from port B of cell demod_gain_apb.$procmux$158_CMP0 ($eq).
+Removed top 2 bits (of 8) from port B of cell demod_gain_apb.$procmux$222_CMP0 ($eq).
+Removed top 2 bits (of 8) from port B of cell demod_gain_apb.$procmux$223_CMP0 ($eq).
+Removed top 3 bits (of 8) from port B of cell demod_gain_apb.$procmux$224_CMP0 ($eq).
+Removed top 3 bits (of 8) from port B of cell demod_gain_apb.$procmux$225_CMP0 ($eq).
+Removed top 3 bits (of 8) from port B of cell demod_gain_apb.$procmux$226_CMP0 ($eq).
+Removed top 4 bits (of 8) from port B of cell demod_gain_apb.$procmux$227_CMP0 ($eq).
+Removed top 4 bits (of 8) from port B of cell demod_gain_apb.$procmux$228_CMP0 ($eq).
+Removed top 5 bits (of 8) from port B of cell demod_gain_apb.$procmux$229_CMP0 ($eq).
+
+2.15. Executing PEEPOPT pass (run peephole optimizers).
+
+2.16. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+
+2.17. Executing MEMORY_DFF pass (merging $dff cells to $memrd).
+
+2.18. Executing ALUMACC pass (create $alu and $macc cells).
+Extracting $alu and $macc cells in module demod_gain_apb:
+  creating $macc model for $rtl/demod_gain_apb.v:220$add$30 ($add).
+  creating $macc model for $rtl/demod_gain_apb.v:209$add$28 ($add).
+  creating $macc model for $rtl/demod_gain_apb.v:97$add$19 ($add).
+  creating $macc model for $rtl/demod_gain_apb.v:96$mul$18 ($mul).
+  creating $macc model for $rtl/demod_gain_apb.v:87$sub$17 ($sub).
+  creating $macc model for $rtl/demod_gain_apb.v:84$sub$15 ($sub).
+  creating $macc model for $rtl/demod_gain_apb.v:82$add$13 ($add).
+  creating $macc model for $rtl/demod_gain_apb.v:79$sub$11 ($sub).
+  merging $macc model for $rtl/demod_gain_apb.v:96$mul$18 into $rtl/demod_gain_apb.v:97$add$19.
+  creating $macc cell for $rtl/demod_gain_apb.v:97$add$19: $auto$alumacc.cc:427:replace_macc$419
+  created 0 $alu and 1 $macc cells.
+
+2.19. Executing MACCMAP pass (map $macc cells).
+Mapping demod_gain_apb.$auto$alumacc.cc:427:replace_macc$419 ($macc_v2).
+  add { 1'0 \next_active_gain } * \in_sample (25x24 bits, signed)
+  add 49'0000000000000000000000000000010000000000000000000 (49 bits, unsigned)
+
+2.20. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+Removed 1 unused cells and 2 unused wires.
+<suppressed ~3 debug messages>
+
+2.21. Executing TECHMAP pass (map to technology primitives).
+
+2.21.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/mul2dsp.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/mul2dsp.v' to AST representation.
+Generating RTLIL representation for module `\_80_mul'.
+Generating RTLIL representation for module `\_90_soft_mul'.
+Successfully finished Verilog frontend.
+
+2.21.2. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/polarfire_dsp_map.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/polarfire_dsp_map.v' to AST representation.
+Generating RTLIL representation for module `$__MUL18X18'.
+Successfully finished Verilog frontend.
+
+2.21.3. Continuing TECHMAP pass.
+Using template $paramod$7d34cb2a05d61e36402b323a05a0656916892947\_80_mul for cells of type $mul.
+Using template $paramod$74a630f4f218c59f708a3f36b0874b5385d7ccdd\_80_mul for cells of type $__mul.
+Using template $paramod$94df57fdf73219418b54c5eba9173f4c71de8998\_80_mul for cells of type $__mul.
+Using template $paramod$477db7e307d8b41f6a448f3ab1cf5aa1dc27c0ca\_80_mul for cells of type $__mul.
+Using template $paramod$f8eaf606bd0bdc2ec0a1b5ac3e385f0884140430\_80_mul for cells of type $__mul.
+Using template $paramod$7ce9f6d08a063bd64c48d8c5a6db3be0941b18e2\_80_mul for cells of type $__mul.
+Using template $paramod$39eaa0b2e830983c689298ed3e173f67345f8e48\_80_mul for cells of type $__mul.
+Using template $paramod$0157120152e2069dc3cebbecd28b6671c26dcd85$__MUL18X18 for cells of type $__MUL18X18.
+Using template $paramod$0c8d47fa63a0d8d8e8c252c253167fe74ef10dab$__MUL18X18 for cells of type $__MUL18X18.
+Using template $paramod$52f3cdee63bdc2f7afa0df3f01e037d5dab7e84b$__MUL18X18 for cells of type $__MUL18X18.
+Using template $paramod$72ea5c9893a63ef063f198ee1fcc491e0d18d87a$__MUL18X18 for cells of type $__MUL18X18.
+No more expansions possible.
+<suppressed ~563 debug messages>
+
+2.22. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+<suppressed ~3 debug messages>
+
+2.23. Executing WREDUCE pass (reducing word size of cells).
+Removed top 7 bits (of 32) from port B of cell demod_gain_apb.$techmap$auto$maccmap.cc:308:maccmap$421.$/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/mul2dsp.v:175$add$427 ($add).
+Removed top 6 bits (of 15) from port B of cell demod_gain_apb.$techmap$auto$maccmap.cc:308:maccmap$421.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.sliceA.last.$/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/mul2dsp.v:232$add$431 ($add).
+Removed top 6 bits (of 25) from port B of cell demod_gain_apb.$techmap$auto$maccmap.cc:308:maccmap$421.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.sliceA[0].mul.$/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/mul2dsp.v:232$add$435 ($add).
+
+2.24. Executing MICROCHIP_DSP pass (pack resources into DSPs).
+Analysing demod_gain_apb.$auto$maccmap.cc:308:maccmap$421.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.sliceA.last.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mul_sliceB_last for Microchip MACC_PA packing.
+  postadder $techmap$auto$maccmap.cc:308:maccmap$421.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.sliceA.last.$/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/mul2dsp.v:232$add$431 ($add)
+
+Analysing demod_gain_apb.$auto$maccmap.cc:308:maccmap$421.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.sliceA[0].mul.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mul_sliceB_last for Microchip MACC_PA packing.
+  postadder $techmap$auto$maccmap.cc:308:maccmap$421.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.sliceA[0].mul.$/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/mul2dsp.v:232$add$435 ($add)
+
+<suppressed ~2 debug messages>
+
+2.25. Executing TECHMAP pass (map to technology primitives).
+
+2.25.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/cmp2lut.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/cmp2lut.v' to AST representation.
+Generating RTLIL representation for module `\_90_lut_cmp_'.
+Successfully finished Verilog frontend.
+
+2.25.2. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/cmp2lcu.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/cmp2lcu.v' to AST representation.
+Generating RTLIL representation for module `\_80_lcu_cmp_'.
+Generating RTLIL representation for module `$__CMP2LCU'.
+Successfully finished Verilog frontend.
+
+2.25.3. Continuing TECHMAP pass.
+Using template $paramod$c7b3da48d3a676e2d5283c81dc68c2f8fd3b6621\_80_lcu_cmp_ for cells of type $lt.
+Using template $paramod$297382343fe4f7328a5a1239da61a46f735c6372\_80_lcu_cmp_ for cells of type $le.
+Using template $paramod$7f41fdd858ce6893a7e60a47a516c85e3cef4de3\_80_lcu_cmp_ for cells of type $gt.
+Using template $paramod$ec420f49635f94fd7ea772b9e4c923d98c2c72ad\_80_lcu_cmp_ for cells of type $gt.
+Using template $paramod$fb059750db2eedf8114e3bd61bbf616d9ca82be5\_80_lcu_cmp_ for cells of type $lt.
+Using template $paramod$876147b39fcd1b93233718a245779cc721991f90\_80_lcu_cmp_ for cells of type $ge.
+Using template $paramod$911e4bac685168e4828e23b4390592753ecf1548$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$e018161434e31944f01247351245eb9abe75c1ed$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$aaac656c603c91a1697c509ad6af5354f725af01\_80_lcu_cmp_ for cells of type $gt.
+Using template $paramod$b21906873316020d15e3f1fc62f858cc9bf4b615$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$7aff1aff60cba891320f991de09b456cd09e6acd$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$a2a98607875fc76563009e5c2a5e91d0b04a38c9$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$3e342464497667a6ef4796ad20091f6d670c6b62$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$e940349446ee0abffbf5436d3956a3a102945a1b$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$a38a2ff369e16c42d311242f8be0a69d379c5599$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$74fa5800b8fd87890035aa4982c8d9e96a5f3c8f$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$df6cee308d7882e87880fcb26bc4cf8580f61d89$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$5827116e2ad0ad91ca80ef5b0c2226f3e29c0214$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$ad4a5fd217ad69d2e5f200084f62db4d68244466$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$949078831512a812ce5650be21d045629f479602$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$f2d498a5d41a4542f19df4774ad0e6122ef14af0$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$695a9736743cddaeb0323e8f3c12db5c802a2603$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$73ff771da485ff0d537a4213cd5fd1b4aa4d651e$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$96c18c14a79cedd6ac22a2e1490325bc7a999f89$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$2b26d41975d53a029800ab0dfb273f866fb754ec$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$a7e70d70caa8ef1348f6d90b89c20233dc5f1f7e$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$33f61d91f5030b1de6edfe5a9075202634c12b19$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$d48673aed6f822ea201919599a5e409d744e66bb$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$addad0d88ccd7a60a5a4f19940a87948b33f541b$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$14a9a83e2781f4efac2f5e88ce4be3ab42f38371$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$474aa5c7abe3ccce45c1ed4c5a4106fdc3fe6978$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$227cb8eecd64f4fcc9207adcc6196099fa6781fd$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$9e1ad9b86ba46e8c255ba50e87317bd5cfa5bba8$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$972a22b25924e39f60afae2122dd21b5edfade26$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$581a72397557af35b342bc92c2f9a36db0cfa0e2$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$2a903a1fae94ad687351ece23421b219091dca4b$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$bfe10e47afab58dc3f4e458704a24e820177a935$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$6e959b41a22f4bdb0680c2956d6b466bc1052708$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$87ad0d3b4cccc6c828e094bd4819d7d9609f4d72$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$82087403f758a0a7a72f948001df268c8f57bb0c$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$4cb38b44f384c0a1d27dcea5cbe8f51d89bcada4$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$bed77f0957ba0218c419bb542c46925c2a6cedbc$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$1c4685d84e2886c4ce22041f28d9f7cef955f3e2$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$636a15b57668230bcb15cfbd694ee1263435856e$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$a140e4c49fc8ccb8fe0b35918154680930c20af1$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$508eb7ba6043a9927e5d38432fedecda2b875e20$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$bdfba00a4fc14723fa069ca578693cb58172c045$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$2f810b8a0621f3583710263b5e193b0d736880db$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$c07ef2d7bb92ee47173aeaee58a09b3604313dd8$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$809aace8ee2f893157d4ee6d0a272821ed6549bb$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$71a33715bc32b0b20fcde86f2d181613d3314e9e$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$b1a947296ffb3bf563fd99023351a879b45f5ae2$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$883b5654f49eda933e98f90be699bdf83fb0a57e$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$168cc8745b1e56e45fac8a5b4de62f102af4781c$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$eeb6d33d251f32e4b79518eaf9aef5c1bc40ae98$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$aaccf90924a1c43346a3e9622d7040c38ffe320f$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$fa1432f2fc078c9c95174d104dc81f014f622ccd$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$b0b439dad36c17e980b91d0d466269c557c42332$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$7b01d94a31c8b3229b21742ae3cad44b0bf4a0cb$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$db0c207ad9d72d98f63077fa371484e13e35e210$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$8c58c0e4cd5d2dcec317a4a8edf1f30e9b7c09d1$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$b9bc2ab548c86d5733b3c92be8b99f8138cfc3f2$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$a561794c9ebd918293d931b1b258c7e0329e7ffb$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$87039332fe8278f1ba81e6be717b9f2cb1f84465$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$77a03061da1549ff6feebcf7ed6909f1af9cb5a9$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$9cee3c9db63c54290ce12bacb1d481d567518158$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$0fe2998ae8d1c2d172c92787f3a2ffb1d896b457$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$989134245df8d6bf154ae7a58426de3c7897aed3$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$c7a5cd24a12d08398e9e3164c177879a34c51f40$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$036750fb84e9023a489b1a151b4688260226fc63$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$8566c1ad57417b9cafcd495dd030c6514b17c6c9$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$270786e79ab5f4d8f2cbdbf61263f32de3c45ed3$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$47359738e8f02f641d65094d930486e4a97890f4$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$d5a25d314514d2a50ff3a22fd99e1dbf1631dbde$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$c71fc654c0ebae72a6c087c1febda1fce0a19da6$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$9821d96b369d3d8269475a1b00eaa55664621af6$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$76e8b9ffcf10d71f3096e031dcf882f01feeb4ae$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$361980ecadf0193cc1c9a6c0316db4d98e16d84d$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$01636479db8f14d38f94143018a38ccc8195f9bf$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$1ea2edb3a78f6e5075b199505ce721a77b6f88d8$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$fe6ccd48257d01188a210c004ba3ba4c706985f9$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$469e5f4edc9aa5568fd46eb8b7a22e9d9b3732cc$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$753396b2d80eb78c24f33dc67ef350ad5d58f4de$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$efe95308b168b371764b134ec126d4b50a1d4b78$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$725adeaa89a1aca9c91ced8edc24899f2a967bb0$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$0b04312cad6af547fbeee9690e9470f4c9792787$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$9c3dc0eb9983ca59cac781a88b76210b10c16fba$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$378acb9006f5b40cb52a1e6b485656c7c37ca124$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$2a2dddc0908392043f87950db3a4f2a60941172b$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$5859884aa139500a1a7de2cb0e9620352f93f900$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$623ca29801d719a5b700461dde03c1a1dd94fdb4$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$722fb3709b2f5978fe0a2100fc13cbb4444a8f48$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$48207c9405edfc7d95635b80be25452aab51b0a1$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$c0973fce4eee109fa3d9ecb62ac6d6cb504c5325$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$e480769f5d3ef623ff56c3d36800340fb75643ea$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$edda44b9a97c7995449bb0cf420a01dc688d6ff5$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$08a1c8fcc263fa20d542f23dd6604db0b9e89c84$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$9f5eee08493225dc075f1e373617c8095dbfc58f$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$be320ef6745d9eeeb33444d43da2a288ef0f44d5$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$8ecf1cf2c6681b6895f4d1a7c0f78852697158cb$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$25e1e900774343088c0a064d4bc081357a9614b3$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$615160aed7836bd7dd51187c458487a9cd57bdd7$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$960f992fe79030f2bc156a97af8092fddb642afe$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$a8cde8bfc456cf9ad23d18669ecc5a3793784747$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$dd22387e375753b69851aef7645281f63ff9019f$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$7700224d84752c8d070a9259badbac1b1a0025ac$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$1b214d1d239f8a85d30888cb5571d1494d1d2991$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$fb8ee81b3a521118c37e7bc79bd2a30e6a6f66a2$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$da67b1d68707c77fd2afef6e8a4a59f9970b28e8$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$fe10626e194da855119f6e14be5240e80aae41de$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$54a173f1dcbed2f225d3aa0f195cf94259f15863$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$06bec6725e3757c458e65e9d39a272342e5df336$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$c79d0d62681c5f624ee5c55ae126a4068dc317ef$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$bc5b08c57f38a0a49f0c4053ebafd01ac5357435$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$d388a8bdd69522852f34e67803b9bf1f093df649$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$33b160235ed08fc72df5de3aa2f1423fb750e999$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$65ba1e19c563ca7188b8e826d3ed3b65857ee642$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$d0302e4581f01259cbb5cc091a4f7059f14c8ff4$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$a73cd0339705c6f7344d97a635a71fb02c811d57$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$9a31866e04aa9626bf3837d8aea4b5ed08438713$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$ef1f8cafbb76e9ea7549167e3340fa27e7169790$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$7ad2d72f6100d661d58728d9ea7a5f74ffe3de03$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$c785472c0bfcde346d7b470cd2ceb9725555dcea$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$f4440535e29f90defc1293fb3e38c5232bc47ef1$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$c690e5a7fb54bfc7a9a205bf109cdcdf9486f116$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$9b592f57a4ac2340fad37eb219c54315a7537075$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$fded05a49dd80ed2d9a0dfedc37d02749d01e96e$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$f4b5ad240f39d752b495dfc39c79575de6a2451a$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$96111d27259ad4a4666f9e5c39fa3c1ac8b15303$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$1135b0d8838f54e33f5a47ea37c0a950adfffc57$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$b3e5868935e05b8cee5c1b2856edd7dcc7eaf844$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$89b125b4a45c8f601e1387d3cd612703976b14df$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$51ccc68321ea7521bd4f1339476265b4a5ded892$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$2e2e1a8bdbdf972f488e0de994f4d7c54466d3b3$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$e34742391bac4c0145ab012114cccc381d12cde1$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$1da9a4ec99119a2a0dbe7a0f87fc0a4a59af914e$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$df12e32de301b90d133fa9fd4923ff32290cef5c$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$8c71631049ae059fe84244d3e57dd0542c308b89$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$64847587c58a9059393821c0458092e7a2c874c6$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$01721dec9bcd637d4c854eb820a04246418bba7d$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$2ac42a84af5d42bfbe9abdf991603471c48b5176$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$7228d0ad4f72661e9bd4e705603576abbd08c402$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$f0557e1e6839a9f6be2d41b140a2ea4dedb2ac21$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$54743543a53a9c7ce3dfd81dd11ca59c229354d4$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$551553387fdff9af52ad4de349bd9c0d17fb81f0$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$364c783c972db7c90924ca6e9ef10691236f0232$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$0e30dbd0eaf7266af4c07857be0122ca5d7ac2ae$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$b72027d6e07a41f03226fad932ebb9ad17ff4490$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$0bb26cbf40396090d74cf4077b733db58b279286$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$46616bfe06e8d8a99208e7ab69409b537e7c178b$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$21616416d22cf0c757420dc886965afc1039ba2b$__CMP2LCU for cells of type $__CMP2LCU.
+Using template $paramod$e06d903d3f1bb1b3179122a8351e08b574ff4675$__CMP2LCU for cells of type $__CMP2LCU.
+No more expansions possible.
+<suppressed ~3703 debug messages>
+
+2.26. Executing ALUMACC pass (create $alu and $macc cells).
+Extracting $alu and $macc cells in module demod_gain_apb:
+  creating $macc model for $techmap$auto$maccmap.cc:308:maccmap$421.$/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/mul2dsp.v:175$add$427 ($add).
+  creating $macc model for $rtl/demod_gain_apb.v:220$add$30 ($add).
+  creating $macc model for $rtl/demod_gain_apb.v:209$add$28 ($add).
+  creating $macc model for $auto$maccmap.cc:348:maccmap$423 ($add).
+  creating $macc model for $rtl/demod_gain_apb.v:87$sub$17 ($sub).
+  creating $macc model for $rtl/demod_gain_apb.v:84$sub$15 ($sub).
+  creating $macc model for $rtl/demod_gain_apb.v:82$add$13 ($add).
+  creating $macc model for $rtl/demod_gain_apb.v:79$sub$11 ($sub).
+  creating $alu model for $macc $rtl/demod_gain_apb.v:79$sub$11.
+  creating $alu model for $macc $rtl/demod_gain_apb.v:82$add$13.
+  creating $alu model for $macc $rtl/demod_gain_apb.v:84$sub$15.
+  creating $alu model for $macc $rtl/demod_gain_apb.v:87$sub$17.
+  creating $alu model for $macc $auto$maccmap.cc:348:maccmap$423.
+  creating $alu model for $macc $rtl/demod_gain_apb.v:209$add$28.
+  creating $alu model for $macc $rtl/demod_gain_apb.v:220$add$30.
+  creating $alu model for $macc $techmap$auto$maccmap.cc:308:maccmap$421.$/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/mul2dsp.v:175$add$427.
+  creating $alu cell for $techmap$auto$maccmap.cc:308:maccmap$421.$/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/mul2dsp.v:175$add$427: $auto$alumacc.cc:578:replace_alu$1202
+  creating $alu cell for $rtl/demod_gain_apb.v:220$add$30: $auto$alumacc.cc:578:replace_alu$1205
+  creating $alu cell for $rtl/demod_gain_apb.v:209$add$28: $auto$alumacc.cc:578:replace_alu$1208
+  creating $alu cell for $auto$maccmap.cc:348:maccmap$423: $auto$alumacc.cc:578:replace_alu$1211
+  creating $alu cell for $rtl/demod_gain_apb.v:84$sub$15: $auto$alumacc.cc:578:replace_alu$1214
+  creating $alu cell for $rtl/demod_gain_apb.v:87$sub$17: $auto$alumacc.cc:578:replace_alu$1217
+  creating $alu cell for $rtl/demod_gain_apb.v:82$add$13: $auto$alumacc.cc:578:replace_alu$1220
+  creating $alu cell for $rtl/demod_gain_apb.v:79$sub$11: $auto$alumacc.cc:578:replace_alu$1223
+  created 8 $alu and 0 $macc cells.
+
+2.27. Executing SHARE pass (SAT-based resource sharing).
+
+2.28. Executing OPT pass (performing simple optimizations).
+
+2.28.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+<suppressed ~401 debug messages>
+
+2.28.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 668 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 615 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 603 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+<suppressed ~195 debug messages>
+Removed a total of 65 cells.
+
+2.28.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \demod_gain_apb..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~99 debug messages>
+
+2.28.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \demod_gain_apb.
+Performed a total of 0 changes.
+
+2.28.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 603 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Removed a total of 0 cells.
+
+2.28.6. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.28.7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+Removed 0 unused cells and 2324 unused wires.
+<suppressed ~1 debug messages>
+
+2.28.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.28.9. Rerunning OPT passes. (Maybe there is more to do..)
+
+2.28.10. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \demod_gain_apb..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~99 debug messages>
+
+2.28.11. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \demod_gain_apb.
+Performed a total of 0 changes.
+
+2.28.12. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 603 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Removed a total of 0 cells.
+
+2.28.13. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.28.14. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+
+2.28.15. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.28.16. Finished fast OPT passes. (There is nothing left to do.)
+
+2.29. Executing MEMORY pass.
+
+2.29.1. Executing OPT_MEM pass (optimize memories).
+Performed a total of 0 transformations.
+
+2.29.2. Executing OPT_MEM_PRIORITY pass (removing unnecessary memory write priority relations).
+Performed a total of 0 transformations.
+
+2.29.3. Executing OPT_MEM_FEEDBACK pass (finding memory read-to-write feedback paths).
+
+2.29.4. Executing MEMORY_BMUX2ROM pass (converting muxes to ROMs).
+
+2.29.5. Executing MEMORY_DFF pass (merging $dff cells to $memrd).
+
+2.29.6. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+
+2.29.7. Executing MEMORY_SHARE pass (consolidating $memrd/$memwr cells).
+
+2.29.8. Executing OPT_MEM_WIDEN pass (optimize memories where all ports are wide).
+Performed a total of 0 transformations.
+
+2.29.9. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+
+2.29.10. Executing MEMORY_COLLECT pass (generating $mem cells).
+
+2.30. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+
+2.31. Executing MEMORY_LIBMAP pass (mapping memories to cells).
+
+2.32. Executing TECHMAP pass (map to technology primitives).
+
+2.32.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/LSRAM_map.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/LSRAM_map.v' to AST representation.
+Generating RTLIL representation for module `$__LSRAM_TDP_'.
+Generating RTLIL representation for module `$__LSRAM_SDP_'.
+Successfully finished Verilog frontend.
+
+2.32.2. Continuing TECHMAP pass.
+No more expansions possible.
+<suppressed ~4 debug messages>
+
+2.33. Executing TECHMAP pass (map to technology primitives).
+
+2.33.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/uSRAM_map.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/uSRAM_map.v' to AST representation.
+Generating RTLIL representation for module `$__uSRAM_AR_'.
+Generating RTLIL representation for module `$__uSRAM_SR_'.
+Successfully finished Verilog frontend.
+
+2.33.2. Continuing TECHMAP pass.
+No more expansions possible.
+<suppressed ~4 debug messages>
+
+2.34. Executing OPT pass (performing simple optimizations).
+
+2.34.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+<suppressed ~27 debug messages>
+
+2.34.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 580 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Removed a total of 0 cells.
+
+2.34.3. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.34.4. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+Removed 0 unused cells and 23 unused wires.
+<suppressed ~1 debug messages>
+
+2.34.5. Finished fast OPT passes.
+
+2.35. Executing MEMORY_MAP pass (converting memories to logic and flip-flops).
+
+2.36. Executing OPT pass (performing simple optimizations).
+
+2.36.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+<suppressed ~1 debug messages>
+
+2.36.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 580 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Removed a total of 0 cells.
+
+2.36.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \demod_gain_apb..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~54 debug messages>
+
+2.36.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \demod_gain_apb.
+Performed a total of 0 changes.
+
+2.36.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 580 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Removed a total of 0 cells.
+
+2.36.6. Executing OPT_SHARE pass.
+
+2.36.7. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.36.8. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+
+2.36.9. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.36.10. Finished fast OPT passes. (There is nothing left to do.)
+
+2.37. Executing SIMPLEMAP pass (map simple cells to gate primitives).
+Mapping demod_gain_apb.$procmux$262 ($mux).
+Mapping demod_gain_apb.$procmux$286 ($mux).
+Mapping demod_gain_apb.$procmux$280 ($mux).
+Mapping demod_gain_apb.$procmux$251 ($mux).
+Mapping demod_gain_apb.$procmux$247 ($mux).
+Mapping demod_gain_apb.$procmux$238 ($mux).
+Mapping demod_gain_apb.$procmux$218 ($mux).
+Mapping demod_gain_apb.$procmux$213 ($mux).
+Mapping demod_gain_apb.$procmux$210 ($mux).
+Mapping demod_gain_apb.$procmux$185 ($mux).
+Mapping demod_gain_apb.$procmux$175 ($mux).
+Mapping demod_gain_apb.$procmux$166 ($mux).
+Mapping demod_gain_apb.$procmux$163 ($mux).
+Mapping demod_gain_apb.$procmux$161 ($mux).
+Mapping demod_gain_apb.$procmux$159 ($mux).
+Mapping demod_gain_apb.$procmux$157 ($mux).
+Mapping demod_gain_apb.$procmux$145 ($mux).
+Mapping demod_gain_apb.$procmux$140 ($mux).
+Mapping demod_gain_apb.$procmux$138 ($mux).
+Mapping demod_gain_apb.$procmux$133 ($mux).
+Mapping demod_gain_apb.$procmux$131 ($mux).
+Mapping demod_gain_apb.$procmux$126 ($mux).
+Mapping demod_gain_apb.$procmux$123 ($mux).
+Mapping demod_gain_apb.$procmux$121 ($mux).
+Mapping demod_gain_apb.$procmux$118 ($mux).
+Mapping demod_gain_apb.$procmux$113 ($mux).
+Mapping demod_gain_apb.$procmux$111 ($mux).
+Mapping demod_gain_apb.$procmux$109 ($mux).
+Mapping demod_gain_apb.$procmux$107 ($mux).
+Mapping demod_gain_apb.$procmux$102 ($mux).
+Mapping demod_gain_apb.$procmux$89 ($mux).
+Mapping demod_gain_apb.$procmux$272 ($mux).
+
+2.38. Executing SIMPLEMAP pass (map simple cells to gate primitives).
+
+2.39. Executing EXTRACT_REDUCE pass.
+
+2.40. Executing MUXCOVER pass (mapping to wider MUXes).
+Covering MUX trees in module demod_gain_apb..
+  Treeifying 485 MUXes:
+    Found tree with 1 MUXes at root \eff_target_gain [0].
+    Found tree with 1 MUXes at root \eff_target_gain [1].
+    Found tree with 1 MUXes at root \eff_target_gain [2].
+    Found tree with 1 MUXes at root \eff_target_gain [3].
+    Found tree with 1 MUXes at root \eff_target_gain [4].
+    Found tree with 1 MUXes at root \eff_target_gain [5].
+    Found tree with 1 MUXes at root \eff_target_gain [6].
+    Found tree with 1 MUXes at root \eff_target_gain [7].
+    Found tree with 1 MUXes at root \eff_target_gain [8].
+    Found tree with 1 MUXes at root \eff_target_gain [9].
+    Found tree with 1 MUXes at root \eff_target_gain [10].
+    Found tree with 1 MUXes at root \eff_target_gain [11].
+    Found tree with 1 MUXes at root \eff_target_gain [12].
+    Found tree with 1 MUXes at root \eff_target_gain [13].
+    Found tree with 1 MUXes at root \eff_target_gain [14].
+    Found tree with 1 MUXes at root \eff_target_gain [15].
+    Found tree with 1 MUXes at root \eff_target_gain [16].
+    Found tree with 1 MUXes at root \eff_target_gain [17].
+    Found tree with 1 MUXes at root \eff_target_gain [18].
+    Found tree with 1 MUXes at root \eff_target_gain [19].
+    Found tree with 1 MUXes at root \eff_target_gain [20].
+    Found tree with 1 MUXes at root \eff_target_gain [21].
+    Found tree with 1 MUXes at root \eff_target_gain [22].
+    Found tree with 1 MUXes at root \eff_target_gain [23].
+    Found tree with 1 MUXes at root \eff_ramp_step [0].
+    Found tree with 1 MUXes at root \eff_ramp_step [1].
+    Found tree with 1 MUXes at root \eff_ramp_step [2].
+    Found tree with 1 MUXes at root \eff_ramp_step [3].
+    Found tree with 1 MUXes at root \eff_ramp_step [4].
+    Found tree with 1 MUXes at root \eff_ramp_step [5].
+    Found tree with 1 MUXes at root \eff_ramp_step [6].
+    Found tree with 1 MUXes at root \eff_ramp_step [7].
+    Found tree with 1 MUXes at root \eff_ramp_step [8].
+    Found tree with 1 MUXes at root \eff_ramp_step [9].
+    Found tree with 1 MUXes at root \eff_ramp_step [10].
+    Found tree with 1 MUXes at root \eff_ramp_step [11].
+    Found tree with 1 MUXes at root \eff_ramp_step [12].
+    Found tree with 1 MUXes at root \eff_ramp_step [13].
+    Found tree with 1 MUXes at root \eff_ramp_step [14].
+    Found tree with 1 MUXes at root \eff_ramp_step [15].
+    Found tree with 1 MUXes at root \eff_ramp_step [16].
+    Found tree with 1 MUXes at root \eff_ramp_step [17].
+    Found tree with 1 MUXes at root \eff_ramp_step [18].
+    Found tree with 1 MUXes at root \eff_ramp_step [19].
+    Found tree with 1 MUXes at root \eff_ramp_step [20].
+    Found tree with 1 MUXes at root \eff_ramp_step [21].
+    Found tree with 1 MUXes at root \eff_ramp_step [22].
+    Found tree with 1 MUXes at root \eff_ramp_step [23].
+    Found tree with 5 MUXes at root \next_active_gain [0].
+    Found tree with 5 MUXes at root \next_active_gain [1].
+    Found tree with 5 MUXes at root \next_active_gain [2].
+    Found tree with 5 MUXes at root \next_active_gain [3].
+    Found tree with 5 MUXes at root \next_active_gain [4].
+    Found tree with 5 MUXes at root \next_active_gain [5].
+    Found tree with 5 MUXes at root \next_active_gain [6].
+    Found tree with 5 MUXes at root \next_active_gain [7].
+    Found tree with 5 MUXes at root \next_active_gain [8].
+    Found tree with 5 MUXes at root \next_active_gain [9].
+    Found tree with 5 MUXes at root \next_active_gain [10].
+    Found tree with 5 MUXes at root \next_active_gain [11].
+    Found tree with 5 MUXes at root \next_active_gain [12].
+    Found tree with 5 MUXes at root \next_active_gain [13].
+    Found tree with 5 MUXes at root \next_active_gain [14].
+    Found tree with 5 MUXes at root \next_active_gain [15].
+    Found tree with 5 MUXes at root \next_active_gain [16].
+    Found tree with 5 MUXes at root \next_active_gain [17].
+    Found tree with 5 MUXes at root \next_active_gain [18].
+    Found tree with 5 MUXes at root \next_active_gain [19].
+    Found tree with 5 MUXes at root \next_active_gain [20].
+    Found tree with 5 MUXes at root \next_active_gain [21].
+    Found tree with 5 MUXes at root \next_active_gain [22].
+    Found tree with 5 MUXes at root \next_active_gain [23].
+    Found tree with 1 MUXes at root $0\out_valid[0:0].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [0].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [1].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [2].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [3].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [4].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [5].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [6].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [7].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [8].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [9].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [10].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [11].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [12].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [13].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [14].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [15].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [16].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [17].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [18].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [19].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [20].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [21].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [22].
+    Found tree with 5 MUXes at root $0\out_sample[23:0] [23].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [0].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [1].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [2].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [3].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [4].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [5].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [6].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [7].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [8].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [9].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [10].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [11].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [12].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [13].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [14].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [15].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [16].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [17].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [18].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [19].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [20].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [21].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [22].
+    Found tree with 1 MUXes at root $0\gain_shadow[23:0] [23].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [0].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [1].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [2].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [3].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [4].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [5].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [6].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [7].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [8].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [9].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [10].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [11].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [12].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [13].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [14].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [15].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [16].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [17].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [18].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [19].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [20].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [21].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [22].
+    Found tree with 1 MUXes at root $0\ramp_step_shadow[23:0] [23].
+    Found tree with 3 MUXes at root $0\commit_pending[0:0].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [0].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [1].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [2].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [3].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [4].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [5].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [6].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [7].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [8].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [9].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [10].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [11].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [12].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [13].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [14].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [15].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [16].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [17].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [18].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [19].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [20].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [21].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [22].
+    Found tree with 1 MUXes at root $0\target_gain[23:0] [23].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [0].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [1].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [2].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [3].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [4].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [5].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [6].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [7].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [8].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [9].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [10].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [11].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [12].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [13].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [14].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [15].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [16].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [17].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [18].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [19].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [20].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [21].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [22].
+    Found tree with 1 MUXes at root $0\active_ramp_step[23:0] [23].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [0].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [1].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [2].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [3].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [4].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [5].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [6].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [7].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [8].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [9].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [10].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [11].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [12].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [13].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [14].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [15].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [16].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [17].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [18].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [19].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [20].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [21].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [22].
+    Found tree with 1 MUXes at root $0\active_gain[23:0] [23].
+    Found tree with 4 MUXes at root $0\sat_seen[0:0].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [0].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [1].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [2].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [3].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [4].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [5].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [6].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [7].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [8].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [9].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [10].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [11].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [12].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [13].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [14].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [15].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [16].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [17].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [18].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [19].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [20].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [21].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [22].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [23].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [24].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [25].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [26].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [27].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [28].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [29].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [30].
+    Found tree with 1 MUXes at root $0\sample_count[31:0] [31].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [0].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [1].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [2].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [3].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [4].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [5].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [6].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [7].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [8].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [9].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [10].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [11].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [12].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [13].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [14].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [15].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [16].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [17].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [18].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [19].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [20].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [21].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [22].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [23].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [24].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [25].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [26].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [27].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [28].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [29].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [30].
+    Found tree with 1 MUXes at root $0\sat_count[31:0] [31].
+    Found tree with 3 MUXes at root $procmux$113_Y.
+    Found tree with 2 MUXes at root $procmux$159_Y.
+    Finished treeification: Found 285 trees.
+  Covering trees:
+    Replaced tree at \eff_target_gain [0]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [1]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [2]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [3]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [4]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [5]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [6]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [7]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [8]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [9]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [10]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [11]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [12]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [13]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [14]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [15]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [16]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [17]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [18]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [19]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [20]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [21]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [22]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_target_gain [23]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [0]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [1]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [2]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [3]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [4]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [5]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [6]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [7]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [8]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [9]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [10]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [11]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [12]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [13]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [14]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [15]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [16]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [17]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [18]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [19]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [20]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [21]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [22]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \eff_ramp_step [23]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [0]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [1]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [2]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [3]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [4]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [5]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [6]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [7]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [8]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [9]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [10]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [11]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [12]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [13]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [14]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [15]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [16]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [17]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [18]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [19]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [20]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [21]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [22]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at \next_active_gain [23]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_valid[0:0]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [0]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [1]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [2]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [3]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [4]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [5]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [6]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [7]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [8]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [9]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [10]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [11]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [12]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [13]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [14]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [15]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [16]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [17]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [18]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [19]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [20]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [21]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [22]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\out_sample[23:0] [23]: 5 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [0]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [1]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [2]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [3]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [4]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [5]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [6]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [7]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [8]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [9]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [10]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [11]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [12]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [13]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [14]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [15]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [16]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [17]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [18]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [19]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [20]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [21]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [22]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\gain_shadow[23:0] [23]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [0]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [1]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [2]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [3]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [4]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [5]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [6]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [7]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [8]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [9]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [10]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [11]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [12]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [13]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [14]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [15]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [16]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [17]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [18]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [19]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [20]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [21]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [22]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\ramp_step_shadow[23:0] [23]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\commit_pending[0:0]: 3 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [0]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [1]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [2]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [3]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [4]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [5]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [6]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [7]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [8]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [9]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [10]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [11]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [12]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [13]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [14]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [15]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [16]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [17]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [18]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [19]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [20]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [21]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [22]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\target_gain[23:0] [23]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [0]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [1]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [2]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [3]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [4]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [5]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [6]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [7]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [8]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [9]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [10]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [11]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [12]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [13]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [14]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [15]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [16]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [17]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [18]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [19]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [20]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [21]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [22]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_ramp_step[23:0] [23]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [0]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [1]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [2]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [3]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [4]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [5]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [6]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [7]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [8]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [9]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [10]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [11]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [12]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [13]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [14]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [15]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [16]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [17]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [18]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [19]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [20]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [21]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [22]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\active_gain[23:0] [23]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_seen[0:0]: 4 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [0]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [1]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [2]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [3]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [4]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [5]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [6]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [7]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [8]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [9]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [10]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [11]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [12]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [13]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [14]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [15]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [16]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [17]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [18]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [19]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [20]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [21]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [22]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [23]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [24]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [25]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [26]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [27]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [28]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [29]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [30]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sample_count[31:0] [31]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [0]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [1]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [2]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [3]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [4]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [5]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [6]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [7]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [8]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [9]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [10]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [11]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [12]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [13]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [14]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [15]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [16]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [17]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [18]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [19]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [20]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [21]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [22]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [23]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [24]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [25]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [26]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [27]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [28]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [29]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [30]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $0\sat_count[31:0] [31]: 1 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $procmux$113_Y: 3 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+    Replaced tree at $procmux$159_Y: 2 MUX2, 0 MUX4, 0 MUX8, 0 MUX16
+<suppressed ~4191 debug messages>
+
+2.41. Executing TECHMAP pass (map to technology primitives).
+
+2.41.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/arith_map.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/arith_map.v' to AST representation.
+Generating RTLIL representation for module `$__microchip_MUX4_'.
+Generating RTLIL representation for module `$__microchip_XOR8_'.
+Generating RTLIL representation for module `$__SF2_ALU'.
+Successfully finished Verilog frontend.
+
+2.41.2. Continuing TECHMAP pass.
+Using template $paramod$cb2dab5a097a08ce9efdd288026d79b91b4d3d75$__SF2_ALU for cells of type $alu.
+Using template $paramod$6a42b6fefed750f8a1c58eab59479d960557103c$__SF2_ALU for cells of type $alu.
+Using template $paramod$b11d5f5bec617f6efdd6be3a75e387ea9f226d90$__SF2_ALU for cells of type $alu.
+Using template $paramod$e82d3fc1811c5751348a3964470632b35a435fc7$__SF2_ALU for cells of type $alu.
+No more expansions possible.
+<suppressed ~81 debug messages>
+
+2.42. Executing TECHMAP pass (map to technology primitives).
+
+2.42.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/techmap.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/techmap.v' to AST representation.
+Generating RTLIL representation for module `\_90_simplemap_bool_ops'.
+Generating RTLIL representation for module `\_90_simplemap_reduce_ops'.
+Generating RTLIL representation for module `\_90_simplemap_logic_ops'.
+Generating RTLIL representation for module `\_90_simplemap_compare_ops'.
+Generating RTLIL representation for module `\_90_simplemap_various'.
+Generating RTLIL representation for module `\_90_simplemap_registers'.
+Generating RTLIL representation for module `\_90_shift_ops_shr_shl_sshl_sshr'.
+Generating RTLIL representation for module `\_90_shift_shiftx'.
+Generating RTLIL representation for module `\_90_fa'.
+Generating RTLIL representation for module `\_90_lcu_brent_kung'.
+Generating RTLIL representation for module `\_90_alu'.
+Generating RTLIL representation for module `\_90_macc'.
+Generating RTLIL representation for module `\_90_alumacc'.
+Generating RTLIL representation for module `$__div_mod_u'.
+Generating RTLIL representation for module `$__div_mod_trunc'.
+Generating RTLIL representation for module `\_90_div'.
+Generating RTLIL representation for module `\_90_mod'.
+Generating RTLIL representation for module `$__div_mod_floor'.
+Generating RTLIL representation for module `\_90_divfloor'.
+Generating RTLIL representation for module `\_90_modfloor'.
+Generating RTLIL representation for module `\_90_pow'.
+Generating RTLIL representation for module `\_90_demux'.
+Generating RTLIL representation for module `\_90_lut'.
+Generating RTLIL representation for module `$connect'.
+Generating RTLIL representation for module `$input_port'.
+Successfully finished Verilog frontend.
+
+2.42.2. Continuing TECHMAP pass.
+Using extmapper simplemap for cells of type $logic_and.
+Using extmapper simplemap for cells of type $adffe.
+Using extmapper simplemap for cells of type $logic_not.
+Using extmapper simplemap for cells of type $reduce_bool.
+Using template $paramod\_90_lcu_brent_kung\WIDTH=s32'00000000000000000000000000001100 for cells of type $lcu.
+Using extmapper simplemap for cells of type $ne.
+Using extmapper simplemap for cells of type $reduce_and.
+Using template $paramod\_90_lcu_brent_kung\WIDTH=s32'00000000000000000000000000001000 for cells of type $lcu.
+Using extmapper simplemap for cells of type $or.
+Using extmapper simplemap for cells of type $not.
+Using extmapper simplemap for cells of type $eq.
+Using extmapper simplemap for cells of type $pmux.
+Using extmapper simplemap for cells of type $adff.
+Using extmapper simplemap for cells of type $and.
+Using extmapper simplemap for cells of type $xnor.
+Using extmapper simplemap for cells of type $pos.
+No more expansions possible.
+<suppressed ~1057 debug messages>
+
+2.43. Executing OPT pass (performing simple optimizations).
+
+2.43.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+<suppressed ~387 debug messages>
+
+2.43.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 2130 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 2069 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 2054 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 2046 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+<suppressed ~252 debug messages>
+Removed a total of 84 cells.
+
+2.43.3. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.43.4. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+Removed 127 unused cells and 559 unused wires.
+<suppressed ~128 debug messages>
+
+2.43.5. Finished fast OPT passes.
+
+2.44. Executing IOPADMAP pass (mapping inputs/outputs to IO-PAD cells).
+Mapping port demod_gain_apb.out_sample using OUTBUF.
+Mapping port demod_gain_apb.out_valid using OUTBUF.
+Mapping port demod_gain_apb.in_sample using INBUF.
+Mapping port demod_gain_apb.sample_valid using INBUF.
+Mapping port demod_gain_apb.pslverr using OUTBUF.
+Mapping port demod_gain_apb.pready using OUTBUF.
+Mapping port demod_gain_apb.prdata using OUTBUF.
+Mapping port demod_gain_apb.pwdata using INBUF.
+Mapping port demod_gain_apb.penable using INBUF.
+Mapping port demod_gain_apb.psel using INBUF.
+Mapping port demod_gain_apb.pwrite using INBUF.
+Mapping port demod_gain_apb.paddr using INBUF.
+Mapping port demod_gain_apb.presetn using INBUF.
+Mapping port demod_gain_apb.pclk using INBUF.
+
+2.45. Executing TECHMAP pass (map to technology primitives).
+
+2.45.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/techmap.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/techmap.v' to AST representation.
+Generating RTLIL representation for module `\_90_simplemap_bool_ops'.
+Generating RTLIL representation for module `\_90_simplemap_reduce_ops'.
+Generating RTLIL representation for module `\_90_simplemap_logic_ops'.
+Generating RTLIL representation for module `\_90_simplemap_compare_ops'.
+Generating RTLIL representation for module `\_90_simplemap_various'.
+Generating RTLIL representation for module `\_90_simplemap_registers'.
+Generating RTLIL representation for module `\_90_shift_ops_shr_shl_sshl_sshr'.
+Generating RTLIL representation for module `\_90_shift_shiftx'.
+Generating RTLIL representation for module `\_90_fa'.
+Generating RTLIL representation for module `\_90_lcu_brent_kung'.
+Generating RTLIL representation for module `\_90_alu'.
+Generating RTLIL representation for module `\_90_macc'.
+Generating RTLIL representation for module `\_90_alumacc'.
+Generating RTLIL representation for module `$__div_mod_u'.
+Generating RTLIL representation for module `$__div_mod_trunc'.
+Generating RTLIL representation for module `\_90_div'.
+Generating RTLIL representation for module `\_90_mod'.
+Generating RTLIL representation for module `$__div_mod_floor'.
+Generating RTLIL representation for module `\_90_divfloor'.
+Generating RTLIL representation for module `\_90_modfloor'.
+Generating RTLIL representation for module `\_90_pow'.
+Generating RTLIL representation for module `\_90_demux'.
+Generating RTLIL representation for module `\_90_lut'.
+Generating RTLIL representation for module `$connect'.
+Generating RTLIL representation for module `$input_port'.
+Successfully finished Verilog frontend.
+
+2.45.2. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/cells_map.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/cells_map.v' to AST representation.
+Generating RTLIL representation for module `$_DFFE_PN0P_'.
+Generating RTLIL representation for module `$_DFFE_PN1P_'.
+Generating RTLIL representation for module `$_SDFFCE_PN0P_'.
+Generating RTLIL representation for module `$_SDFFCE_PN1P_'.
+Generating RTLIL representation for module `$_DLATCH_PN0_'.
+Generating RTLIL representation for module `$_DLATCH_PN1_'.
+Generating RTLIL representation for module `$_DLATCH_P_'.
+Generating RTLIL representation for module `$lut'.
+Successfully finished Verilog frontend.
+
+2.45.3. Continuing TECHMAP pass.
+Using template $_DFFE_PN0P_ for cells of type $_DFFE_PN0P_.
+Using template $_DFFE_PN1P_ for cells of type $_DFFE_PN1P_.
+No more expansions possible.
+<suppressed ~295 debug messages>
+Removed 0 unused cells and 1058 unused wires.
+
+2.46. Executing DFFLEGALIZE pass (convert FFs and LATCHes to types supported by the target).
+
+2.47. Executing TECHMAP pass (map to technology primitives).
+
+2.47.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/cells_map.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/cells_map.v' to AST representation.
+Generating RTLIL representation for module `$_DFFE_PN0P_'.
+Generating RTLIL representation for module `$_DFFE_PN1P_'.
+Generating RTLIL representation for module `$_SDFFCE_PN0P_'.
+Generating RTLIL representation for module `$_SDFFCE_PN1P_'.
+Generating RTLIL representation for module `$_DLATCH_PN0_'.
+Generating RTLIL representation for module `$_DLATCH_PN1_'.
+Generating RTLIL representation for module `$_DLATCH_P_'.
+Successfully finished Verilog frontend.
+
+2.47.2. Continuing TECHMAP pass.
+Using template $_DFFE_PN0P_ for cells of type $_DFFE_PN0P_.
+No more expansions possible.
+<suppressed ~12 debug messages>
+
+2.48. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.49. Executing ABC9 pass.
+
+2.49.1. Executing ABC9_OPS pass (helper functions for ABC9).
+
+2.49.2. Executing ABC9_OPS pass (helper functions for ABC9).
+
+2.49.3. Executing SCC pass (detecting logic loops).
+Found 0 SCCs in module demod_gain_apb.
+Found 0 SCCs.
+
+2.49.4. Executing ABC9_OPS pass (helper functions for ABC9).
+
+2.49.5. Executing TECHMAP pass (map to technology primitives).
+
+2.49.5.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/techmap.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/techmap.v' to AST representation.
+Generating RTLIL representation for module `\_90_simplemap_bool_ops'.
+Generating RTLIL representation for module `\_90_simplemap_reduce_ops'.
+Generating RTLIL representation for module `\_90_simplemap_logic_ops'.
+Generating RTLIL representation for module `\_90_simplemap_compare_ops'.
+Generating RTLIL representation for module `\_90_simplemap_various'.
+Generating RTLIL representation for module `\_90_simplemap_registers'.
+Generating RTLIL representation for module `\_90_shift_ops_shr_shl_sshl_sshr'.
+Generating RTLIL representation for module `\_90_shift_shiftx'.
+Generating RTLIL representation for module `\_90_fa'.
+Generating RTLIL representation for module `\_90_lcu_brent_kung'.
+Generating RTLIL representation for module `\_90_alu'.
+Generating RTLIL representation for module `\_90_macc'.
+Generating RTLIL representation for module `\_90_alumacc'.
+Generating RTLIL representation for module `$__div_mod_u'.
+Generating RTLIL representation for module `$__div_mod_trunc'.
+Generating RTLIL representation for module `\_90_div'.
+Generating RTLIL representation for module `\_90_mod'.
+Generating RTLIL representation for module `$__div_mod_floor'.
+Generating RTLIL representation for module `\_90_divfloor'.
+Generating RTLIL representation for module `\_90_modfloor'.
+Generating RTLIL representation for module `\_90_pow'.
+Generating RTLIL representation for module `\_90_demux'.
+Generating RTLIL representation for module `\_90_lut'.
+Generating RTLIL representation for module `$connect'.
+Generating RTLIL representation for module `$input_port'.
+Successfully finished Verilog frontend.
+
+2.49.5.2. Continuing TECHMAP pass.
+No more expansions possible.
+<suppressed ~130 debug messages>
+
+2.49.6. Executing OPT pass (performing simple optimizations).
+
+2.49.6.1. Executing OPT_EXPR pass (perform const folding).
+
+2.49.6.2. Executing OPT_MERGE pass (detect identical cells).
+Removed a total of 0 cells.
+
+2.49.6.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Removed 0 multiplexer ports.
+
+2.49.6.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+Performed a total of 0 changes.
+
+2.49.6.5. Executing OPT_MERGE pass (detect identical cells).
+Removed a total of 0 cells.
+
+2.49.6.6. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.49.6.7. Executing OPT_CLEAN pass (remove unused cells and wires).
+
+2.49.6.8. Executing OPT_EXPR pass (perform const folding).
+
+2.49.6.9. Finished fast OPT passes. (There is nothing left to do.)
+
+2.49.7. Executing TECHMAP pass (map to technology primitives).
+
+2.49.7.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/abc9_map.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/abc9_map.v' to AST representation.
+Lexer warning: The SystemVerilog keyword `bit' (at /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/abc9_map.v:35) is not recognized unless read_verilog is called with -sv!
+Generating RTLIL representation for module `$__ABC9_BARRIER_MAP'.
+Successfully finished Verilog frontend.
+
+2.49.7.2. Continuing TECHMAP pass.
+No more expansions possible.
+<suppressed ~3 debug messages>
+
+2.49.8. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/abc9_model.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/abc9_model.v' to AST representation.
+Generating RTLIL representation for module `$__ABC9_DELAY'.
+Generating RTLIL representation for module `$__ABC9_BARRIER'.
+Generating RTLIL representation for module `$__ABC9_SCC_BREAKER'.
+Generating RTLIL representation for module `$__DFF_N__$abc9_flop'.
+Generating RTLIL representation for module `$__DFF_P__$abc9_flop'.
+Successfully finished Verilog frontend.
+
+2.49.9. Executing ABC9_OPS pass (helper functions for ABC9).
+<suppressed ~2 debug messages>
+
+2.49.10. Executing ABC9_OPS pass (helper functions for ABC9).
+
+2.49.11. Executing ABC9_OPS pass (helper functions for ABC9).
+<suppressed ~2 debug messages>
+
+2.49.12. Executing TECHMAP pass (map to technology primitives).
+
+2.49.12.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/techmap.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/techmap.v' to AST representation.
+Generating RTLIL representation for module `\_90_simplemap_bool_ops'.
+Generating RTLIL representation for module `\_90_simplemap_reduce_ops'.
+Generating RTLIL representation for module `\_90_simplemap_logic_ops'.
+Generating RTLIL representation for module `\_90_simplemap_compare_ops'.
+Generating RTLIL representation for module `\_90_simplemap_various'.
+Generating RTLIL representation for module `\_90_simplemap_registers'.
+Generating RTLIL representation for module `\_90_shift_ops_shr_shl_sshl_sshr'.
+Generating RTLIL representation for module `\_90_shift_shiftx'.
+Generating RTLIL representation for module `\_90_fa'.
+Generating RTLIL representation for module `\_90_lcu_brent_kung'.
+Generating RTLIL representation for module `\_90_alu'.
+Generating RTLIL representation for module `\_90_macc'.
+Generating RTLIL representation for module `\_90_alumacc'.
+Generating RTLIL representation for module `$__div_mod_u'.
+Generating RTLIL representation for module `$__div_mod_trunc'.
+Generating RTLIL representation for module `\_90_div'.
+Generating RTLIL representation for module `\_90_mod'.
+Generating RTLIL representation for module `$__div_mod_floor'.
+Generating RTLIL representation for module `\_90_divfloor'.
+Generating RTLIL representation for module `\_90_modfloor'.
+Generating RTLIL representation for module `\_90_pow'.
+Generating RTLIL representation for module `\_90_demux'.
+Generating RTLIL representation for module `\_90_lut'.
+Generating RTLIL representation for module `$connect'.
+Generating RTLIL representation for module `$input_port'.
+Successfully finished Verilog frontend.
+
+2.49.12.2. Continuing TECHMAP pass.
+Using template $paramod\ARI1\INIT=20'01110010100010010110 for cells of type $paramod\ARI1\INIT=20'01110010100010010110.
+Using extmapper simplemap for cells of type $xor.
+Using template $paramod$constmap:ac8f84628413139b1fdcb55eae98f71178d36d26$paramod$99e7df4fd6167349d7c038fcb33578f07a52f084\_90_shift_shiftx for cells of type $shiftx.
+Running "alumacc" on wrapper $extern:wrap:$add:Y_WIDTH=32:B_WIDTH=3:A_WIDTH=32:B_SIGNED=0:A_SIGNED=0:394426c56d1a028ba8fdd5469b163e04011def47.
+Using template $extern:wrap:$add:Y_WIDTH=32:B_WIDTH=3:A_WIDTH=32:B_SIGNED=0:A_SIGNED=0:394426c56d1a028ba8fdd5469b163e04011def47 for cells of type $extern:wrap:$add:Y_WIDTH=32:B_WIDTH=3:A_WIDTH=32:B_SIGNED=0:A_SIGNED=0:394426c56d1a028ba8fdd5469b163e04011def47.
+Using template $paramod$constmap:28b8e52303cbe01976a41d22a7df0c7f2be9e2ca$paramod$8e9af5df6b95ce4a8b16ef15f853e8c72e147d9b\_90_shift_shiftx for cells of type $shiftx.
+Using extmapper simplemap for cells of type $mux.
+Using template $paramod$076c9a7a3f037230073fe14dd4865d470cb48917\_90_alu for cells of type $alu.
+Using extmapper simplemap for cells of type $not.
+Using template $paramod\_90_fa\WIDTH=32'00000000000000000000000000100000 for cells of type $fa.
+Using template $paramod\_90_lcu_brent_kung\WIDTH=32'00000000000000000000000000100000 for cells of type $lcu.
+Using extmapper simplemap for cells of type $pos.
+Using extmapper simplemap for cells of type $or.
+Using extmapper simplemap for cells of type $and.
+No more expansions possible.
+<suppressed ~1042 debug messages>
+
+2.49.13. Executing OPT pass (performing simple optimizations).
+
+2.49.13.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+<suppressed ~958 debug messages>
+
+2.49.13.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 107 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 86 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 69 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Computing hashes of 52 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+<suppressed ~165 debug messages>
+Removed a total of 55 cells.
+
+2.49.13.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \demod_gain_apb..
+  Creating internal representation of mux trees.
+  No muxes found in this module.
+Removed 0 multiplexer ports.
+
+2.49.13.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \demod_gain_apb.
+Performed a total of 0 changes.
+
+2.49.13.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 52 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Removed a total of 0 cells.
+
+2.49.13.6. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.49.13.7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+Removed 28 unused cells and 195 unused wires.
+<suppressed ~29 debug messages>
+
+2.49.13.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.49.13.9. Rerunning OPT passes. (Maybe there is more to do..)
+
+2.49.13.10. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \demod_gain_apb..
+  Creating internal representation of mux trees.
+  No muxes found in this module.
+Removed 0 multiplexer ports.
+
+2.49.13.11. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \demod_gain_apb.
+Performed a total of 0 changes.
+
+2.49.13.12. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\demod_gain_apb'.
+Computing hashes of 24 cells of `\demod_gain_apb'.
+Finding duplicate cells in `\demod_gain_apb'.
+Removed a total of 0 cells.
+
+2.49.13.13. Executing OPT_DFF pass (perform DFF optimizations).
+
+2.49.13.14. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \demod_gain_apb..
+
+2.49.13.15. Executing OPT_EXPR pass (perform const folding).
+Optimizing module demod_gain_apb.
+
+2.49.13.16. Finished fast OPT passes. (There is nothing left to do.)
+
+2.49.14. Executing AIGMAP pass (map logic to AIG).
+Module demod_gain_apb: replaced 925 cells with 5541 new cells, skipped 1123 cells.
+  replaced 4 cell types:
+     495 $_MUX_
+     335 $_OR_
+      71 $_XNOR_
+      24 $_XOR_
+  not replaced 7 cell types:
+     437 $_AND_
+     117 $_NOT_
+       4 MACC_PA
+     214 SLE
+      70 INBUF
+      59 OUTBUF
+     222 $paramod\ARI1\INIT=20'01110010100010010110
+
+2.49.14.1. Executing ABC9_OPS pass (helper functions for ABC9).
+
+2.49.14.2. Executing ABC9_OPS pass (helper functions for ABC9).
+
+2.49.14.3. Executing XAIGER2 backend.
+<suppressed ~579 debug messages>
+Extracted 3349 AND gates and 0 wires from module `demod_gain_apb' to a netlist network with 1367 inputs and 2363 outputs.
+
+2.49.14.4. Executing ABC9_EXE pass (technology mapping using ABC9).
+
+2.49.14.5. Executing ABC9.
+Running ABC command: "<yosys-exe-dir>/yosys-abc" -s -f <abc-temp-dir>/abc.script 2>&1
+ABC: ======== ABC command line "source <abc-temp-dir>/abc.script"
+ABC: + read_lut <abc-temp-dir>/input.lut 
+ABC: + read_box <abc-temp-dir>/input.box 
+ABC: + &read <abc-temp-dir>/input.xaig 
+ABC: + &ps 
+ABC: <abc-temp-dir>/input : i/o =    701/   1253  and =    1979  lev =   25 (2.05)  mem = 0.08 MB  box = 222  bb = 0
+ABC: + &scorr 
+ABC: Warning: The network is combinational.
+ABC: + &sweep 
+ABC: + &dc2 
+ABC: + &dch -f -r 
+ABC: + &ps 
+ABC: <abc-temp-dir>/input : i/o =    701/   1253  and =    2874  lev =   42 (2.49)  mem = 0.09 MB  ch =  499  box = 222  bb = 0
+ABC: cst =       0  cls =    431  lit =     499  unused =    3311  proof =     0
+ABC: + &if -W 300 -v 
+ABC: K = 4. Memory (bytes): Truth =    0. Cut =   64. Obj =  144. Set =  672. CutMin = no
+ABC: Node =    2874.  Ch =   431.  Total mem =    1.01 MB. Peak cut mem =    0.06 MB.
+ABC: P:  Del = 7095.00.  Ar =     951.0.  Edge =     3528.  Cut =    19584.  T =     0.01 sec
+ABC: P:  Del = 7095.00.  Ar =     908.0.  Edge =     3449.  Cut =    18603.  T =     0.00 sec
+ABC: P:  Del = 7095.00.  Ar =     791.0.  Edge =     2733.  Cut =    20157.  T =     0.00 sec
+ABC: F:  Del = 7095.00.  Ar =     753.0.  Edge =     2648.  Cut =    17496.  T =     0.01 sec
+ABC: A:  Del = 7095.00.  Ar =     726.0.  Edge =     2327.  Cut =    17558.  T =     0.00 sec
+ABC: A:  Del = 7095.00.  Ar =     725.0.  Edge =     2326.  Cut =    18283.  T =     0.00 sec
+ABC: Total time =     0.03 sec
+ABC: + &write -n <abc-temp-dir>/output.aig 
+ABC: + &mfs 
+ABC: + &ps -l 
+ABC: <abc-temp-dir>/input : i/o =    701/   1253  and =    1610  lev =   40 (2.39)  mem = 0.08 MB  box = 222  bb = 0
+ABC: Mapping (K=4)  :  lut =    671  edge =    2122  lev =   15 (1.56)  levB =   36  mem = 0.03 MB
+ABC: LUT = 671 : 2=199 29.7 %  3=164 24.4 %  4=308 45.9 %  Ave = 3.16
+ABC: + &write -n <abc-temp-dir>/output.aig 
+ABC: + &verify -y 
+ABC: Networks are equivalent.  Time =     0.09 sec
+ABC: + &write -n <abc-temp-dir>/output.aig 
+ABC: + time 
+ABC: elapse: 0.98 seconds, total: 0.98 seconds
+
+2.49.14.6. Executing AIGER frontend.
+<suppressed ~10 debug messages>
+Removed 2100 unused cells and 4830 unused wires.
+
+2.49.14.7. Executing ABC_OPS_REINTEGRATE pass (reintegrate ABC mapped design into module).
+ABC RESULTS:              $lut cells:      671
+ABC RESULTS:   $paramod\ARI1\INIT=20'01110010100010010110 cells:      222
+ABC RESULTS:           input signals:      156
+ABC RESULTS:          output signals:        5
+<suppressed ~1954 debug messages>
+Removing temp directory.
+
+2.49.15. Executing TECHMAP pass (map to technology primitives).
+
+2.49.15.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/abc9_unmap.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/abc9_unmap.v' to AST representation.
+Generating RTLIL representation for module `$__DFF_x__$abc9_flop'.
+Generating RTLIL representation for module `$__ABC9_SCC_BREAKER'.
+Generating RTLIL representation for module `$__ABC9_BARRIER'.
+Successfully finished Verilog frontend.
+
+2.49.15.2. Continuing TECHMAP pass.
+Using template $paramod\ARI1\INIT=20'01110010100010010110 for cells of type $paramod\ARI1\INIT=20'01110010100010010110.
+No more expansions possible.
+<suppressed ~229 debug messages>
+Removed 49 unused cells and 4385 unused wires.
+
+2.50. Executing TECHMAP pass (map to technology primitives).
+
+2.50.1. Executing Verilog-2005 frontend: /nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/cells_map.v
+Parsing Verilog input from `/nix/store/1w7g8lkswsi3x70ns57fx84ji08q60jx-yosys-0.72/bin/../share/yosys/microchip/cells_map.v' to AST representation.
+Generating RTLIL representation for module `$_DFFE_PN0P_'.
+Generating RTLIL representation for module `$_DFFE_PN1P_'.
+Generating RTLIL representation for module `$_SDFFCE_PN0P_'.
+Generating RTLIL representation for module `$_SDFFCE_PN1P_'.
+Generating RTLIL representation for module `$_DLATCH_PN0_'.
+Generating RTLIL representation for module `$_DLATCH_PN1_'.
+Generating RTLIL representation for module `$_DLATCH_P_'.
+Generating RTLIL representation for module `\MICROCHIP_SYNC_SET_DFF'.
+Generating RTLIL representation for module `\MICROCHIP_SYNC_RESET_DFF'.
+Generating RTLIL representation for module `$lut'.
+Successfully finished Verilog frontend.
+
+2.50.2. Continuing TECHMAP pass.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'10101100 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'10000000 for cells of type $lut.
+Using template $paramod$5e9374f44a27c3f8a1c38af244ec43ceb4fb8d4f$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000010\LUT=4'0001 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'00010000 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000010\LUT=4'1000 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'01111111 for cells of type $lut.
+Using template $paramod$658b9ed803f0d3d335616d3858b53e0a2522f1e8$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'11011000 for cells of type $lut.
+Using template $paramod$571404c0889eaf57f492cb5e37f8acb5df5852f9$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000010\LUT=4'0100 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000010\LUT=4'0010 for cells of type $lut.
+Using template $paramod$b287726797d0722f64e731f1134f7c05af8f1578$lut for cells of type $lut.
+Using template $paramod$cad45b6c9da81941161a13849773fe2ed4bc1c6f$lut for cells of type $lut.
+Using template $paramod$79d6f3e6eb08d18dd4ba3d4f15460522ccd0803e$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'10110010 for cells of type $lut.
+Using template $paramod$d7f944af2b35df3f42510000c7ca890e7f478a75$lut for cells of type $lut.
+Using template $paramod$97108e3cc0d0482a6e72e932e86430aa2177750b$lut for cells of type $lut.
+Using template $paramod$3f83809cb0f84defec716c206740c2596b07425e$lut for cells of type $lut.
+Using template $paramod$eea9f3bfa234687410071a547d41b806cab7d4e0$lut for cells of type $lut.
+Using template $paramod$3416dacc8eaab1f89b3d6b7398df3da766d29ef2$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'01000000 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'00001011 for cells of type $lut.
+Using template $paramod$b4d0f4738a5ce50c7f36c2aa2ecc09cfb874f2b6$lut for cells of type $lut.
+Using template $paramod$4beade702c2f387a77c3f89db4f631e06b3ae32d$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'10100010 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'11001010 for cells of type $lut.
+Using template $paramod$baa939b0bd5b3e0c8760492528669bd58f640542$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'00001000 for cells of type $lut.
+Using template $paramod$992bdc10cff2c6edd722994f0e1044bc863f79f7$lut for cells of type $lut.
+Using template $paramod$332a399730bfc61adea04021a76b1c4e4030f37d$lut for cells of type $lut.
+Using template $paramod$27dd7ea71d2126c74d85758e5a06b7f432d9242f$lut for cells of type $lut.
+Using template $paramod$44adbaeba8aebac00b5b76c0c821287bd76a54f4$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'01001101 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'11010100 for cells of type $lut.
+Using template $paramod$feac1814a13647ff95d85e23385825c648d6c2ee$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'00010011 for cells of type $lut.
+Using template $paramod$634be8dac7673ae6f91e2a8a3a2c0e8609542e36$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'10001100 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'00001101 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'01001100 for cells of type $lut.
+Using template $paramod$5c36a508e8885449eeca65fa0c02b7154f6a3130$lut for cells of type $lut.
+Using template $paramod$6f20c26c0721e8b3757ca7b9a77b6e1d35f0f91c$lut for cells of type $lut.
+Using template $paramod$2f927054f797a5706e69053a974d4b702d1f3194$lut for cells of type $lut.
+Using template $paramod$a23abd5573f0b1eda1acce323f6ae8f8e92a28a1$lut for cells of type $lut.
+Using template $paramod$f610396a8c1614f373f4d73e3d1e988bc93e396c$lut for cells of type $lut.
+Using template $paramod$b8c12e9f20286ec99dd92b2fd58c920f7e7cec0f$lut for cells of type $lut.
+Using template $paramod$2ea69c779d6c1b79ac5a87b0d1523c67d5628dba$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'01010001 for cells of type $lut.
+Using template $paramod$8d7a8d6e3356de09670738ba85f2c6b874f6b06d$lut for cells of type $lut.
+Using template $paramod$2d07c1a6c53c7b878509360922c4fa5ebedc3011$lut for cells of type $lut.
+Using template $paramod$fca001e3e0b52158a872e76e56c01ec10dfbb1de$lut for cells of type $lut.
+Using template $paramod$234fd643079033ba0cbc98ff572df9b7b7a0dc86$lut for cells of type $lut.
+Using template $paramod$1241d759e3df4cac11dc7c99c36b0d1b07f7a673$lut for cells of type $lut.
+Using template $paramod$652710776ffed89a727cbfa912194fa290c963c8$lut for cells of type $lut.
+Using template $paramod$50666a8f9d622ca1f027a4587dfd5f2a7d8810c9$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'10101000 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'00000010 for cells of type $lut.
+Using template $paramod$17fd36fab32bce162e5828682c2ba9fa7f9e273b$lut for cells of type $lut.
+Using template $paramod$a29dc9226a883358910d3758606f48686bda2689$lut for cells of type $lut.
+Using template $paramod$6375ab94b303a3f3c8d7ca6946328cb3c0b443a7$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'00100011 for cells of type $lut.
+Using template $paramod$d9922e15eb5da1acc26e937540cc16b16c2ad42c$lut for cells of type $lut.
+Using template $paramod$7d35f3eb4056e6484203c99fe42cfcf1dfaba704$lut for cells of type $lut.
+Using template $paramod$4834046533425f54583d6bd31e49deb63455e1a5$lut for cells of type $lut.
+Using template $paramod$df196ed0a1da5c4a58c5e08a1dac304fd3fccaab$lut for cells of type $lut.
+Using template $paramod$703a13a751e631ef123f38f7d2125aeabec0f94c$lut for cells of type $lut.
+Using template $paramod$8702d826849a5d8af6dd5fde2d287a6443f7d076$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'10010000 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'11111000 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'00001110 for cells of type $lut.
+Using template $paramod$a5516fc31d1e552de2435200bb732b4d4ad63a9c$lut for cells of type $lut.
+Using template $paramod$364c9ffbffac467d60dfec81bba4e18476c15602$lut for cells of type $lut.
+Using template $paramod$f8f63b209b7230e81958663ff24fef1613156af7$lut for cells of type $lut.
+Using template $paramod$e51a8a571bee774247b38f52d6e85fd62ae52cea$lut for cells of type $lut.
+Using template $paramod$097592bb16245531f0716c5ddb18d7090f9c7d9d$lut for cells of type $lut.
+Using template $paramod$179512a187da069f3b79ef6612a41e494e7d54b6$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'01010100 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'00000001 for cells of type $lut.
+Using template $paramod$873c285bdccf0ac2b60d2304ea5cd14bf211d2a6$lut for cells of type $lut.
+Using template $paramod$bba54c1ef87367812b4c15f4aed5ac70773df775$lut for cells of type $lut.
+Using template $paramod$865395c0228487a64a8e4011cecafc2c64b79f2b$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'01000111 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'00000111 for cells of type $lut.
+Using template $paramod$66caeb00a39d236782a97659e3bd99621b74681b$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'00110010 for cells of type $lut.
+Using template $paramod$0d3ac82cf5b8a192d5ff4c23e3143360366ae882$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'10001111 for cells of type $lut.
+Using template $paramod$5dc745bb48e2cf535179547ba13f0fe5364d6d54$lut for cells of type $lut.
+Using template $paramod$fb5ee0bdef1c4e74aaf1fd8efae98b46a2f5e564$lut for cells of type $lut.
+Using template $paramod$c24d0e2a94559837d969df5b5aaf84188feaf3d8$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000010\LUT=4'1110 for cells of type $lut.
+Using template $paramod$4741707193a814544e089d164ce0a04f15070709$lut for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000010\LUT=4'1011 for cells of type $lut.
+Using template $paramod$lut\WIDTH=32'00000000000000000000000000000011\LUT=8'10101110 for cells of type $lut.
+No more expansions possible.
+<suppressed ~1728 debug messages>
+
+2.51. Executing MICROCHIP_DFFOPT pass (optimize FF control signal usage).
+Optimizing FFs in demod_gain_apb.
+
+2.52. Executing CLKBUFMAP pass (inserting clock buffers).
+Inserting CLKINT on demod_gain_apb.$abc$18760$aiger$o1112[0].
+Removed 0 unused cells and 1635 unused wires.
+
+2.53. Executing HIERARCHY pass (managing design hierarchy).
+Attribute `top' found on module `demod_gain_apb'. Setting top module to demod_gain_apb.
+
+2.53.1. Analyzing design hierarchy..
+Top module:  \demod_gain_apb
+
+2.53.2. Analyzing design hierarchy..
+Top module:  \demod_gain_apb
+Removed 0 unused modules.
+
+2.54. Printing statistics.
+
+=== demod_gain_apb ===
+
+        +----------Local Count, excluding submodules.
+        | 
+     1244 wires
+     2585 wire bits
+       28 public wires
+      391 public wire bits
+       14 ports
+      129 port bits
+     1019 cells
+      199   CFG2
+      164   CFG3
+      308   CFG4
+        1   CLKINT
+       70   INBUF
+        4   MACC_PA
+       59   OUTBUF
+      214   SLE
+      222 submodules
+      222   ARI1
+
+=== design hierarchy ===
+
+        +----------Count including submodules.
+        | 
+     1019 demod_gain_apb
+
+        +----------Count including submodules.
+        | 
+     1244 wires
+     2585 wire bits
+       28 public wires
+      391 public wire bits
+       14 ports
+      129 port bits
+        - memories
+        - memory bits
+        - processes
+     1019 cells
+      199   CFG2
+      164   CFG3
+      308   CFG4
+        1   CLKINT
+       70   INBUF
+        4   MACC_PA
+       59   OUTBUF
+      214   SLE
+      222 submodules
+      222   ARI1
+
+2.55. Executing CHECK pass (checking for obvious problems).
+Checking module demod_gain_apb...
+Found and reported 0 problems.
+
+3. Printing statistics.
+
+=== demod_gain_apb ===
+
+        +----------Local Count, excluding submodules.
+        | 
+     1244 wires
+     2585 wire bits
+       28 public wires
+      391 public wire bits
+       14 ports
+      129 port bits
+     1241 cells
+      222   ARI1
+      199   CFG2
+      164   CFG3
+      308   CFG4
+        1   CLKINT
+       70   INBUF
+        4   MACC_PA
+       59   OUTBUF
+      214   SLE
+
+End of script. Logfile hash: 8bc74c5005, time: 4.80s, user: 2.58s, system: 0.09s, MEM: 61.22 MB peak
+Yosys 0.72+post (git sha1 v0.72, Release, GNU /nix/store/2kc8y3acq22x2s36q52haxkagvvkj8ag-gcc-wrapper-16.2.0/bin/g++ 16.2.0)
+Time spent: 52% 22x read_verilog (1 sec), 25% 1x abc9_exe (0 sec), ...
