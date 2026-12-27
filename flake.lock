@@ -6,17 +6,17 @@
         "trvthnvke": "trvthnvke"
       },
       "locked": {
-        "lastModified": 1798183817,
-        "narHash": "sha256-zvMl4p4g4wrdaP681qAnCmoWboe9AdLH2cc8n7bxb68=",
+        "lastModified": 1798362161,
+        "narHash": "sha256-Fe0Zik40G2cSKh15jYF9o/o2wu9cBEk0/t26ieUW2lA=",
         "owner": "ALH477",
         "repo": "exsecutor",
-        "rev": "6b6da046322eb99daa76a95c27a64677cc8b0a9c",
+        "rev": "001582d4dd9840e2d660987e06e36fd6ffb66d23",
         "type": "github"
       },
       "original": {
         "owner": "ALH477",
         "repo": "exsecutor",
-        "rev": "6b6da046322eb99daa76a95c27a64677cc8b0a9c",
+        "rev": "001582d4dd9840e2d660987e06e36fd6ffb66d23",
         "type": "github"
       }
     },
