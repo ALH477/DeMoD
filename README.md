@@ -17,6 +17,12 @@ You script the interface in Lua. The same script runs on a 320-pixel panel wired
 
 **Four licenses, layered by component:** the GUI **framework** (this repo's root) is **MPL-2.0** — build anything on it, open or closed. The `dm.dcf` transport is **LGPL-3.0**. The dual-licensed engines — the **audio stack** (`audio-stack/`) and the **Quanta codec** (`quanta/`) — are **GPLv3-or-commercial**: GPLv3 for anyone who accepts its obligations, commercial use included, or a paid licence for anyone who does not. The **TERMINUS** app (`apps/terminus/`) is **PolyForm Shield 1.0.0** (source-available; any use, commercial included, except a competing product). They are separate programs (socket/shm IPC, or standalone CLIs), so taking only the framework never touches the GPL. Full breakdown in [`LICENSING.md`](LICENSING.md).
 
+## Explainer Video (3 min)
+
+[![Watch the DeMoD Explainer Video (2m 58s)](https://github.com/ALH477/DeMoD/releases/download/media-explainer-v1/demod-explainer-thumb.png)](https://github.com/ALH477/DeMoD/releases/download/media-explainer-v1/demod-explainer.mp4)
+
+[Watch or download `demod-explainer.mp4` (2m 58s, 1280×720 H.264, 34 MB)](https://github.com/ALH477/DeMoD/releases/download/media-explainer-v1/demod-explainer.mp4) — Architecture (`demod-rt`, `demod-orchestrator`, TERMINUS), the Exsecutor RISC-V port, and the PolarFire FPGA co-simulation spike.
+
 ## Why this exists
 
 Modern UI got heavy. A button should not need a 200MB runtime, a compositor, and three layers of abstraction to light up. Embedded panels, kiosks, instruments, and weird little screens deserve software that respects the silicon.
