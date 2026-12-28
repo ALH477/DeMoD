@@ -209,7 +209,7 @@ functio btl_handle_line(
     redde 1;
 }
 
-publica functio initium(m: Mundus) -> u8 {
+publica functio initium(m: Christus) -> u8 {
     firma amb = m.ambitus();
     sub ambitus = amb;
     firma l = Lector.ab_introitu(amb);
