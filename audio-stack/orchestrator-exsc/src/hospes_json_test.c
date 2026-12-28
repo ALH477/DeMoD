@@ -81,8 +81,8 @@ static ExsAmbitus g_ambitus;
 static char *g_argv[1] = { NULL };
 static char *g_envp[1] = { NULL };
 
-unsigned char *exsrt_mundus_ambitus(unsigned char *m);
-unsigned char *exsrt_mundus_ambitus(unsigned char *m)
+unsigned char *exsrt_christus_ambitus(unsigned char *m);
+unsigned char *exsrt_christus_ambitus(unsigned char *m)
 {
     (void)m;
     g_ambitus.in = STDIN_FILENO;

@@ -18,7 +18,7 @@
     # Exsecutor compiler for demod-orchestrator (pure Exsecutor core -> C11).
     # Pinned explicitly so the orchestrator builds directly from .exsc sources
     # without committing generated C.
-    exsecutor.url = "github:ALH477/exsecutor/001582d4dd9840e2d660987e06e36fd6ffb66d23";
+    exsecutor.url = "github:ALH477/exsecutor/7971bd491bc87576390fae5964d411e5cc6f757d";
   };
 
   outputs = { self, nixpkgs, flake-utils, nix-appimage, hydramesh, exsecutor }:

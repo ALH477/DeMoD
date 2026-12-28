@@ -4,7 +4,7 @@
 // Copyright (C) 2025-2026 DeMoD LLC
 // SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-DeMoD-Commercial
 //
-// Derives only ambitus (stdin/stdout) from Mundus so the freestanding x86-64
+// Derives only ambitus (stdin/stdout) from Christus so the freestanding x86-64
 // fasmg build uses only read, write and exit_group.
 
 firma UT_MAX_LINE: mensura = 2048;
@@ -327,7 +327,7 @@ functio ut_handle_line(
     redde 1;
 }
 
-publica functio initium(m: Mundus) -> u8 {
+publica functio initium(m: Christus) -> u8 {
     firma a = m.ambitus();
     sub ambitus = a;
     firma l = Lector.ab_introitu(a);
