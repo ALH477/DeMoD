@@ -1,5 +1,9 @@
 # DeMoD
 
+<p align="center">
+  <img src="assets/mascot.png" alt="DeMoD mascot" width="360">
+</p>
+
 > A real-time audio platform: a hand-drawn C11/Lua GUI framework **+** a deterministic RT audio engine, splittable over UDP — from a 320px panel to a RISC-V board. No GPU. Every pixel drawn by hand.
 
 ![License: MPL-2.0](https://img.shields.io/badge/framework-MPL--2.0-00F5D4.svg)
